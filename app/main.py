@@ -47,6 +47,18 @@ async def add_request_id(
     return response
 
 
+@app.middleware("http")
+async def add_auth_cache_control_headers(
+    request: Request, call_next: Callable[[Request], Awaitable[Response]]
+) -> Response:
+    response = await call_next(request)
+    if request.url.path.startswith("/api/v1/auth"):
+        response.headers["Cache-Control"] = "no-store, private"
+        response.headers["Pragma"] = "no-cache"
+    return response
+
+
+
 @app.get("/health")
 async def health() -> dict[str, str]:
     return {"status": "ok"}

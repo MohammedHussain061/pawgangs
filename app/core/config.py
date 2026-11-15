@@ -7,6 +7,9 @@ class Settings(BaseSettings):
     REDIS_URL: str = "redis://localhost:6379/0"
     ENVIRONMENT: str = "development"
     LOG_LEVEL: str = "INFO"
+    RATE_LIMIT_HMAC_KEY: str = "furever-rl-salt-v1-dev-key-change-in-prod"
+    JWT_SIGNING_KEY: str = "furever-jwt-secret-at-least-32-chars-long-dev"
+    OTP_HMAC_KEY: str = "furever-otp-salt-v1-dev-key-change-in-prod"
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
@@ -40,6 +43,12 @@ class Settings(BaseSettings):
                 raise ValueError("Production DATABASE_URL cannot use local placeholder credentials")
             if "redis://localhost" in self.REDIS_URL:
                 raise ValueError("Production REDIS_URL cannot use local placeholder credentials")
+            if not self.JWT_SIGNING_KEY or len(self.JWT_SIGNING_KEY) < 32 or "dev" in self.JWT_SIGNING_KEY:
+                raise ValueError("Production JWT_SIGNING_KEY must be provided, at least 32 characters, and not a dev key")
+            if not self.RATE_LIMIT_HMAC_KEY or len(self.RATE_LIMIT_HMAC_KEY) < 16 or "dev" in self.RATE_LIMIT_HMAC_KEY:
+                raise ValueError("Production RATE_LIMIT_HMAC_KEY must be a secure production key")
+            if not self.OTP_HMAC_KEY or len(self.OTP_HMAC_KEY) < 16 or "dev" in self.OTP_HMAC_KEY:
+                raise ValueError("Production OTP_HMAC_KEY must be a secure production key")
         return self
 
     @property

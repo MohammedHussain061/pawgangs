@@ -4,9 +4,13 @@ from pydantic import ValidationError
 from app.core.config import Settings
 
 
-def test_config_defaults():
+def test_config_defaults(monkeypatch):
     """Settings should have sensible development defaults."""
-    settings = Settings()
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.delenv("REDIS_URL", raising=False)
+    monkeypatch.delenv("ENVIRONMENT", raising=False)
+    monkeypatch.delenv("LOG_LEVEL", raising=False)
+    settings = Settings(_env_file=None)
     assert settings.ENVIRONMENT == "development"
     assert settings.LOG_LEVEL == "INFO"
     assert settings.DATABASE_URL == "postgresql+asyncpg://postgres:postgres@localhost:5432/furever"
@@ -60,7 +64,21 @@ def test_config_production_valid(monkeypatch):
     monkeypatch.setenv("ENVIRONMENT", "production")
     monkeypatch.setenv("DATABASE_URL", "postgresql+asyncpg://user:pass@db:5432/furever")
     monkeypatch.setenv("REDIS_URL", "redis://redis:6379/0")
+    monkeypatch.setenv("JWT_SIGNING_KEY", "super-secure-production-jwt-key-32chars!")
+    monkeypatch.setenv("RATE_LIMIT_HMAC_KEY", "super-secure-production-rate-limit-key")
+    monkeypatch.setenv("OTP_HMAC_KEY", "super-secure-production-otp-hmac-key")
 
     settings = Settings()
     assert settings.is_production
     assert settings.DATABASE_URL == "postgresql+asyncpg://user:pass@db:5432/furever"
+
+
+def test_config_production_rejects_dev_keys(monkeypatch):
+    """Production should reject dev keys for JWT or HMAC."""
+    monkeypatch.setenv("ENVIRONMENT", "production")
+    monkeypatch.setenv("DATABASE_URL", "postgresql+asyncpg://user:pass@db:5432/furever")
+    monkeypatch.setenv("REDIS_URL", "redis://redis:6379/0")
+    monkeypatch.setenv("JWT_SIGNING_KEY", "furever-jwt-secret-at-least-32-chars-long-dev")
+
+    with pytest.raises(ValueError, match="Production JWT_SIGNING_KEY"):
+        Settings()

@@ -115,7 +115,7 @@ Route handlers should validate input, invoke application services and shape resp
 4. Hash passwords with Argon2id.
 5. Issue short-lived access tokens and rotating refresh tokens.
 6. Detect refresh-token reuse and revoke the affected token family/session.
-7. On account deletion, delete account data according to the approved deletion policy and trigger Apple token revocation where applicable.
+7. On account deletion, delete account data according to the approved deletion policy and trigger Apple token revocation where applicable. Note: `consent_records` are append-only audit records (protected by database trigger `trg_consent_records_immutable` and foreign key `ON DELETE RESTRICT`), which currently prevents hard deletion (`DELETE FROM users`) of associated user rows. The final account-deletion and consent-retention policy is a Phase 2C decision pending legal confirmation.
 
 OAuth identity is a separate provider identity linked to an internal user. Never link accounts solely because provider emails match, even when the provider reports the email as verified. Linking requires an authenticated existing account, fresh re-authentication where appropriate, and explicit user confirmation.
 
@@ -162,6 +162,7 @@ Persist notification intent in an outbox as part of the relevant database transa
 - Never log passwords, tokens, activation PINs, raw GPS, raw IP addresses or unnecessary personal data.
 - Private responses use `Cache-Control: no-store`.
 - Use database transactions, foreign keys, uniqueness constraints and idempotency controls for tag claims and scan creation.
+- Consent records: strictly append-only audit records. Database trigger `trg_consent_records_immutable` and `ON DELETE RESTRICT` foreign key prevent UPDATE or DELETE. Physical hard deletion of user rows with existing consent records is currently blocked at the database level. Final policy governing user data erasure/tombstoning and consent audit retention is deferred to Phase 2C pending legal confirmation.
 - Store location provenance as `gps` or `none` at MVP launch. Keep `ip` reserved only if the policy is explicitly changed later.
 - Use a keyed HMAC with a versioned, rotatable secret for short-lived IP/user-agent abuse correlation only where needed; never retain raw values and define correlation-data retention.
 

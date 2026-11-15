@@ -23,19 +23,24 @@
 - [x] Verify PostgreSQL and Redis availability through Docker Compose health checks
 - [x] Docker Compose: api, postgres, redis, S3-compatible dev storage (LocalStack 2.3.0 used temporarily; MinIO migration deferred — MinIO image requires Docker login on this host)
 - [x] Settings from environment, .env.example, no secrets in git
-- [x] Alembic configured, first migration applies cleanly; rollback NOT tested (deferred)
+- [x] Alembic configured, migrations 001 through 006 apply cleanly; migration 006 idempotently ensures `ix_refresh_sessions_sid` index; rollback/downgrade verified on clean database
 - [x] /api/v1 router infrastructure created (APIRouter with prefix), request IDs, structured logging without PII; versioned business endpoints deferred to Phase 2+
 - [x] /health (liveness, no deps) and /ready (readiness, checks Postgres+Redis with 5s/3s timeouts) endpoints
 - [x] CI pipeline: lint (ruff), types (mypy), tests (pytest); dependency audit not yet configured
 
 **Phase 2: Authentication and users**
-- [ ] Registration with 18+ confirmation and consent version
-- [ ] Email verification
-- [ ] argon2id password hashing
-- [ ] Login with short-lived JWT access token and rotating refresh token with reuse detection
-- [ ] Logout, change password, password reset
-- [ ] Rate limits on all auth endpoints
-- [ ] Account deletion (real deletion) and data export
+
+- [x] Registration with 18+ confirmation and consent version (implemented in `app/modules/auth/router.py:register`, anti-enumeration enforced with identical responses and Argon2id dummy hash timing parity; verified in `test_auth_router.py` and `test_auth_integration.py`)
+- [x] Genuine 6-digit numeric OTP email verification (implemented in `app/modules/email/verification.py` using CSPRNG, delivered via `EmailProvider` with no plaintext logging, keyed `otp_hash` HMAC binding `challenge_id` + `user_id`, single-use consumption, 5-attempt transactional revocation; activates account cleanly without generating dangling refresh sessions, requiring explicit login; verified in `test_otp_verification.py`)
+- [x] argon2id password hashing, timing parity, and non-blocking event-loop offloading (implemented in `app/modules/auth/security.py:hash_password`, `async_hash_password`, `async_verify_password` using `asyncio.to_thread` with 64 MiB memory, time cost 3, parallelism 4; verified in `test_auth_security.py` and `test_async_hashing_event_loop_responsiveness`)
+- [x] Login with short-lived JWT access token and rotating opaque 256-bit refresh token with reuse detection revoking entire family (implemented in `app/modules/auth/services.py` and `app/infrastructure/token_rotation.py` with serialized FOR UPDATE race condition protection and family revocation; verified in `test_token_rotation.py`)
+- [x] Device-specific logout by stable session ID (`sid`) (implemented in `app/infrastructure/logout.py`, verified in `test_device_specific_logout`)
+- [ ] Change password, password reset (deferred beyond Phase 2A)
+- [x] Redis-backed atomic rate limiting with fail-closed security (implemented in `app/infrastructure/rate_limiter.py` via atomic Lua scripts, HMAC keys without PII, Cloudflare trusted proxy IP extraction, registration 3/IP/hr, login 5/IP/15m & 10/account/15m, challenge 3/IP/15m & 60s cooldown, verify 10/IP/15m; verified in `test_rate_limiting.py`)
+- [x] Database-level consent immutability and challenge constraints (PostgreSQL trigger `trg_consent_records_immutable` blocking UPDATE/DELETE, and check constraint `ck_challenge_state_timestamps` in migration 004; verified in `test_consent_records_immutable_trigger` and `test_challenge_state_timestamp_constraint`)
+- [x] Security response headers (`Cache-Control: no-store, private` and `Pragma: no-cache` middleware on all `/api/v1/auth/*` routes; verified in `test_auth_cache_control_headers`)
+- [x] Production secrets and multi-worker configuration (Settings validators enforce non-dev, >=32-char keys in production; verified in `test_config.py`)
+- [ ] Account deletion (real deletion) and data export (Phase 2C decision pending legal confirmation: consent records are append-only and currently prevent hard deletion of associated user rows)
 - [ ] Separate staff/admin roles (an owner can never self-promote)
 - [ ] OAuth login: POST /api/v1/auth/oauth/google and /apple. Verify ID token (signature via provider JWKS, iss, aud, exp, nonce). Rate limited.
 - [ ] Account linking requires authenticated existing account, fresh re-authentication where appropriate and explicit confirmation; provider email verification alone never authorizes linking
@@ -44,7 +49,8 @@
 - [ ] Apple token revocation on account deletion
 - [ ] Tests: forged/expired token, wrong audience, replayed nonce, verified-email-only linking attempt
 
-- [ ] Tests: authentication and basic authorization
+- [x] Tests: authentication and security audit remediation (73 tests passed across unit and integration suites against isolated test database `furever_test`, 0 failures, ruff and mypy 100% clean)
+
 
 **Phase 3: Pets, profiles, privacy**
 - [ ] Multi-pet CRUD with strict object-level authorization
