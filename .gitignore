@@ -1,0 +1,38 @@
+﻿# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+
+# Environment secrets
+.env
+.env.*
+!.env.example
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Logs and generated files
+*.log
+.coverage
+htmlcov/
+dist/
+build/
+
+# Local services and data
+data/
+volumes/
+
+# Historical documentation backups
+docs/backup-*/
+docs/pre-phase1-backup-*/
+docs/TODO-before-final-cleanup-*.bak
+docs/TODO.md.before-*
+final-audit/
+*.zip
