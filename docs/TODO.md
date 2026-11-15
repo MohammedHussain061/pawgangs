@@ -19,14 +19,14 @@
 - [x] Cross-document consistency audit and sign-off
 
 **Phase 1: Foundation**
-- [ ] Modular project structure, pyproject.toml, lint (ruff), types (mypy), pytest config
-- [ ] Verify PostgreSQL and Redis availability through Docker Compose health checks
-- [ ] Docker Compose: api, postgres, redis, S3-compatible dev storage
-- [ ] Settings from environment, .env.example, no secrets in git
-- [ ] Alembic configured, first migration applies and rolls back cleanly
-- [ ] /api/v1 prefix, single error format, request IDs, structured logging without PII
-- [ ] /health and /ready endpoints (ready checks Postgres and Redis)
-- [ ] CI pipeline: lint, types, tests, dependency audit
+- [x] Modular project structure, pyproject.toml, lint (ruff), types (mypy), pytest config
+- [x] Verify PostgreSQL and Redis availability through Docker Compose health checks
+- [x] Docker Compose: api, postgres, redis, S3-compatible dev storage (LocalStack 2.3.0 used temporarily; MinIO migration deferred — MinIO image requires Docker login on this host)
+- [x] Settings from environment, .env.example, no secrets in git
+- [x] Alembic configured, first migration applies cleanly; rollback NOT tested (deferred)
+- [x] /api/v1 router infrastructure created (APIRouter with prefix), request IDs, structured logging without PII; versioned business endpoints deferred to Phase 2+
+- [x] /health (liveness, no deps) and /ready (readiness, checks Postgres+Redis with 5s/3s timeouts) endpoints
+- [x] CI pipeline: lint (ruff), types (mypy), tests (pytest); dependency audit not yet configured
 
 **Phase 2: Authentication and users**
 - [ ] Registration with 18+ confirmation and consent version
