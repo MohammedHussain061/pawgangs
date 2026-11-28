@@ -21,10 +21,10 @@ export type Collar = {
 };
 
 export const COLLAR_SIZES = [
-  { id: "XS", label: "XS", fit: "20â€“30 cm" },
-  { id: "S", label: "S", fit: "28â€“40 cm" },
-  { id: "M", label: "M", fit: "36â€“50 cm" },
-  { id: "L", label: "L", fit: "45â€“60 cm" },
+  { id: "XS", label: "XS", fit: "20–30 cm" },
+  { id: "S", label: "S", fit: "28–40 cm" },
+  { id: "M", label: "M", fit: "36–50 cm" },
+  { id: "L", label: "L", fit: "45–60 cm" },
 ] as const;
 
 export const collars: Collar[] = [
@@ -34,7 +34,7 @@ export const collars: Collar[] = [
     name: "Powder blue",
     tagline: "Soft-touch webbing with a weather-sealed NFC tag.",
     description:
-      "Our softest everyday collar. Breathable woven webbing, a quick-release buckle and the Pawgangs smart tag â€” ready for walks, naps and everything in between.",
+      "Our softest everyday collar. Breathable woven webbing, a quick-release buckle and the Pawgangs smart tag — ready for walks, naps and everything in between.",
     price: 2499,
     tile: "sky",
     swatch: "bg-swatch-sky",

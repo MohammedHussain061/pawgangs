@@ -3,23 +3,23 @@
 const FAQS = [
   {
     q: "Does the person who finds my pet need an app?",
-    a: "No. They simply hold their phone near the tag and your pets profile opens in their browser. If their phone doesnâ€™t support NFC, they can type the printed collar ID at Pawgangsâ€™s Find a pet page.",
+    a: "No. They simply hold their phone near the tag and your pet’s profile opens in their browser. If their phone doesn’t support NFC, they can type the printed collar ID on Pawgangs’ Find a pet page.",
   },
   {
     q: "Does Pawgangs track my pet with GPS?",
-    a: "No  Pawgangs is identification, not surveillance. We never track your pet in the background. A finder can choose to share their location with you when they tap the tag.",
+    a: "No — Pawgangs is identification, not surveillance. We never track your pet in the background. A finder can choose to share their location with you when they tap the tag.",
   },
   {
     q: "Does the tag need charging?",
-    a: "Never. The tag has no battery, so its always ready and there's nothing to forget.",
+    a: "Never. The tag has no battery, so it’s always ready and there’s nothing to forget.",
   },
   {
     q: "What can a finder see?",
-    a: "Only what you choose. Most pet parents share their pets name, a phone number and a friendly note. You can switch details on or off anytime from your dashboard.",
+    a: "Only what you choose. Most pet parents share their pet’s name, a phone number and a friendly note. You can switch details on or off anytime from your dashboard.",
   },
   {
     q: "Can I update my details after buying?",
-    a: "Yes. Change your number, address, medical notes or photos whenever you like  the tag always opens the latest version.",
+    a: "Yes. Change your number, address, medical notes or photos whenever you like — the tag always opens the latest version.",
   },
   {
     q: "Is it safe in the rain and the pool?",

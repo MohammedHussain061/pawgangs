@@ -10,12 +10,12 @@ import { findPetByTagId, normalizeTagId, type DemoPet } from "@/lib/demo-pets";
 export const Route = createFileRoute("/find")({
   head: () => ({
     meta: [
-      { title: "Found a lost pet? â€” Pawgangs finder" },
+      { title: "Found a lost pet? — Pawgangs finder" },
       {
         name: "description",
         content: "Found a pet wearing a Pawgangs tag? Tap the tag or enter the collar ID to reach their family. No app needed.",
       },
-      { property: "og:title", content: "Found a lost pet? â€” Pawgangs finder" },
+      { property: "og:title", content: "Found a lost pet? — Pawgangs finder" },
       { property: "og:description", content: "Tap the tag or enter the collar ID to reach the pet's family. No app needed." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -55,7 +55,7 @@ function FindPage() {
             Found a lost pet? <span className="font-serif font-normal tracking-[-0.02em] text-coral">Thank you.</span>
           </h1>
           <p className="mx-auto mt-6 max-w-xl text-lg">
-            Take a breath â€” youâ€™re already helping. Tap their tag or enter the collar ID to reach their family.
+            Take a breath — you’re already helping. Tap their tag or enter the collar ID to reach their family.
             No app needed.
           </p>
         </div>
@@ -67,10 +67,10 @@ function FindPage() {
             <div className="overflow-hidden rounded-3xl border border-border bg-card">
               <img src={tapTag} alt="Holding a phone near a Pawgangs tag" className="aspect-[16/9] w-full object-cover" />
               <div className="p-8">
-                <span className="eyebrow">Option 1 Â· Tap the tag</span>
+                <span className="eyebrow">Option 1 · Tap the tag</span>
                 <h2 className="mt-2 text-3xl font-bold">Hold your phone to the tag.</h2>
                 <ol className="mt-6 space-y-3">
-                  {["Unlock your phone.", "Hold the top of it near the round Pawgangs tag.", "Tap the notification to open the petâ€™s profile."].map(
+                  {["Unlock your phone.", "Hold the top of it near the round Pawgangs tag.", "Tap the notification to open the pet’s profile."].map(
                     (s, i) => (
                       <li key={s} className="flex items-center gap-4 text-[15px]">
                         <span className={i === 1 ? "grid size-9 shrink-0 place-items-center rounded-full bg-accent font-display font-bold text-accent-foreground" : "grid size-9 shrink-0 place-items-center rounded-full bg-primary font-display font-bold text-primary-foreground"}>
@@ -85,9 +85,9 @@ function FindPage() {
             </div>
 
             <form onSubmit={onSubmit} className="flex flex-col rounded-3xl border border-border bg-card p-8">
-              <span className="eyebrow">Option 2 Â· Use the ID</span>
+              <span className="eyebrow">Option 2 · Use the ID</span>
               <h2 className="mt-2 text-3xl font-bold">Enter the collar ID.</h2>
-              <p className="mt-2 text-muted-foreground">Itâ€™s printed on the back of the tag, like PL-20481.</p>
+              <p className="mt-2 text-muted-foreground">It’s printed on the back of the tag, like PL-20481.</p>
               <label htmlFor="collar-id" className="mt-8 text-sm font-semibold text-ink">
                 Collar ID
               </label>
@@ -97,6 +97,7 @@ function FindPage() {
                   id="collar-id"
                   value={value}
                   onChange={(e) => setValue(e.target.value)}
+                  required
                   placeholder="e.g. PL-20481"
                   autoComplete="off"
                   autoCapitalize="characters"
@@ -111,7 +112,7 @@ function FindPage() {
               </p>
               <div className="mt-auto pt-8">
                 <div className="rounded-2xl bg-secondary p-5">
-                  <p className="font-display font-bold text-ink">While youâ€™re here</p>
+                  <p className="font-display font-bold text-ink">While you’re here</p>
                   <p className="mt-1 text-sm text-foreground">
                     Keep the pet calm and somewhere safe, away from traffic. A little water helps.
                   </p>
@@ -125,26 +126,26 @@ function FindPage() {
               <img src={result.pet.photo} alt={result.pet.name} className="h-full max-h-[460px] w-full object-cover object-top" />
               <div className="p-8 sm:p-10">
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-success-soft px-3 py-1 text-xs font-semibold text-success">
-                  <span className="size-1.5 rounded-full bg-success" /> Registered pet Â· {result.pet.tagId}
+                  <span className="size-1.5 rounded-full bg-success" /> Registered pet · {result.pet.tagId}
                 </span>
-                <h2 className="mt-4 text-4xl font-extrabold">We found {result.pet.name}â€™s family.</h2>
+                <h2 className="mt-4 text-4xl font-extrabold">We found {result.pet.name}’s family.</h2>
                 <p className="mt-2 text-muted-foreground">
-                  {result.pet.breed} Â· {result.pet.age}
+                  {result.pet.breed} · {result.pet.age}
                 </p>
                 <div className="mt-6 rounded-2xl bg-secondary p-5">
                   <p className="eyebrow">A note from {result.pet.ownerName}</p>
-                  <p className="mt-2 font-serif text-lg leading-snug text-ink">â€œ{result.pet.note}â€</p>
+                  <p className="mt-2 font-serif text-lg leading-snug text-ink">“{result.pet.note}”</p>
                 </div>
                 <div className="mt-6 grid gap-3 sm:grid-cols-2">
                   <Button size="lg" onClick={() => setRevealed(true)}>
-                    <Phone /> {revealed ? result.pet.ownerPhoneMasked : `Contact ${result.pet.ownerName}`}
+                    <Phone /> {revealed ? result.pet.ownerPhoneMasked : "Show contact"}
                   </Button>
                   <Button
                     size="lg"
                     variant="soft"
                     onClick={() =>
-                      toast.success("Location shared", {
-                        description: `${result.pet.ownerName} can now see where you found ${result.pet.name}.`,
+                      toast.info("Location sharing isn’t connected in this preview.", {
+                        description: "Your location wasn’t collected or shared.",
                       })
                     }
                   >
@@ -152,7 +153,7 @@ function FindPage() {
                   </Button>
                 </div>
                 <p className="mt-4 text-xs text-muted-foreground">
-                  Shared by the owner: {result.pet.shared.join(" Â· ")}. Location sharing is always optional.
+                  Shared by the owner: {result.pet.shared.join(" · ")}. Location sharing is always optional.
                 </p>
                 <button type="button" onClick={reset} className="mt-6 inline-flex items-center gap-1.5 text-sm font-medium text-ink hover:underline">
                   <RotateCcw className="size-3.5" /> Search another ID
@@ -165,7 +166,7 @@ function FindPage() {
             <span className="mx-auto grid size-16 place-items-center rounded-full bg-danger-soft text-danger">
               <AlertCircle className="size-7" />
             </span>
-            <h2 className="mt-6 text-3xl font-bold">We couldnâ€™t find {result.id || "that ID"}.</h2>
+            <h2 className="mt-6 text-3xl font-bold">We couldn’t find {result.id || "that ID"}.</h2>
             <p className="mx-auto mt-3 max-w-md text-muted-foreground">
               Check the ID for typos and try again, or hold your phone near the tag instead.
             </p>

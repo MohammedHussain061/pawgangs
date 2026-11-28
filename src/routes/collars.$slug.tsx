@@ -21,7 +21,7 @@ export const Route = createFileRoute("/collars/$slug")({
     const desc = loaderData?.collar.tagline ?? "A Pawgangs smart collar with NFC tag.";
     return {
       meta: [
-        { title: `${name} smart collar  Pawgangs` },
+        { title: `${name} smart collar — Pawgangs` },
         { name: "description", content: desc },
         { property: "og:title", content: `${name} smart collar — Pawgangs` },
         { property: "og:description", content: desc },
@@ -55,7 +55,7 @@ function CollarPage() {
 
   function order() {
     cartActions.add({ slug: collar.slug, size, qty });
-    toast.success(`${collar.name} collar ₹· size ${size} ₹— ${qty} added to cart`);
+    toast.success(`${collar.name} collar · size ${size} — ${qty} added to cart`);
     navigate({ to: "/checkout" });
   }
 
@@ -94,7 +94,7 @@ function CollarPage() {
           <h1 className="mt-3 text-5xl font-extrabold tracking-tight">{collar.name}</h1>
           <p className="mt-3 text-lg text-muted-foreground">{collar.tagline}</p>
           <p className="mt-6 font-display text-3xl font-extrabold text-ink">{formatINR(collar.price)}</p>
-          <p className="text-sm text-muted-foreground">Smart tag included ₹· Inclusive of taxes</p>
+          <p className="text-sm text-muted-foreground">Smart tag included · Inclusive of taxes</p>
 
           <div className="mt-8">
             <p className="text-sm font-semibold text-ink">Colour</p>
@@ -119,7 +119,7 @@ function CollarPage() {
           <div className="mt-8">
             <div className="flex items-center justify-between">
               <p className="text-sm font-semibold text-ink">Size</p>
-              <Link to="/collars" className="text-sm text-muted-foreground underline underline-offset-4 hover:text-ink">
+              <Link to="/collars" hash="size-guide" className="text-sm text-muted-foreground underline underline-offset-4 hover:text-ink">
                 Size guide
               </Link>
             </div>
@@ -153,7 +153,7 @@ function CollarPage() {
               </button>
             </div>
             <Button size="lg" className="h-12 flex-1" onClick={order}>
-              Order now Â· {formatINR(collar.price * qty)}
+            Order now · {formatINR(collar.price * qty)}
             </Button>
           </div>
 
@@ -184,7 +184,7 @@ function CollarPage() {
               <AccordionContent className="text-[15px] leading-relaxed text-muted-foreground">{collar.description}</AccordionContent>
             </AccordionItem>
             <AccordionItem value="box">
-              <AccordionTrigger className="font-display text-base font-bold text-ink hover:no-underline">Whatâ€™s in the box</AccordionTrigger>
+              <AccordionTrigger className="font-display text-base font-bold text-ink hover:no-underline">What’s in the box</AccordionTrigger>
               <AccordionContent className="text-[15px] leading-relaxed text-muted-foreground">
                 Pawgangs collar with smart tag attached, printed collar ID card and a quick-start guide.
               </AccordionContent>
@@ -192,7 +192,7 @@ function CollarPage() {
             <AccordionItem value="setup" className="border-b-0">
               <AccordionTrigger className="font-display text-base font-bold text-ink hover:no-underline">Setting it up</AccordionTrigger>
               <AccordionContent className="text-[15px] leading-relaxed text-muted-foreground">
-                Tap the tag with your phone, create your account and add your petâ€™s details. It takes about two minutes.
+                Tap the tag with your phone, create your account and add your pet’s details. It takes about two minutes.
               </AccordionContent>
             </AccordionItem>
           </Accordion>
