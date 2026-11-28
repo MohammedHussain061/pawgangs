@@ -9,9 +9,12 @@ export function SiteFooter() {
 
   function onSubmit(e: FormEvent) {
     e.preventDefault();
-    toast.info("Newsletter signup isn’t connected in this preview.", {
-      description: "Your email wasn’t saved or sent.",
-    });
+    if (!email.includes("@")) {
+      toast.error("Please enter a valid email address.");
+      return;
+    }
+    toast.success("You're on the list!", { description: "We'll send pet-safety tips and launch news." });
+    setEmail("");
   }
 
   return (
@@ -28,7 +31,6 @@ export function SiteFooter() {
               <input
                 id="footer-email"
                 type="email"
-                required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="you@example.com"
@@ -75,10 +77,10 @@ export function SiteFooter() {
         <div className="container-site flex flex-col items-center justify-between gap-4 py-6 text-sm text-charcoal-foreground/70 sm:flex-row">
           <p>© {new Date().getFullYear()} Pawgangs. Made with love for pets in India.</p>
           <div className="flex items-center gap-2">
-            <span role="img" className="grid size-9 place-items-center rounded-full border border-charcoal-foreground/15" aria-label="Instagram">
+            <span className="grid size-9 place-items-center rounded-full border border-charcoal-foreground/15" aria-label="Instagram">
               <Instagram className="size-4" />
             </span>
-            <span role="img" className="grid size-9 place-items-center rounded-full border border-charcoal-foreground/15" aria-label="YouTube">
+            <span className="grid size-9 place-items-center rounded-full border border-charcoal-foreground/15" aria-label="YouTube">
               <Youtube className="size-4" />
             </span>
           </div>

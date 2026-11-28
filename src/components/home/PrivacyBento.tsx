@@ -5,7 +5,7 @@ const CARDS = [
   {
     icon: Bell,
     title: "Instant tap alerts",
-    body: "Know the moment someone opens your pet’s profile, wherever you are.",
+    body: "Know the moment someone opens your petâ€™s profile, wherever you are.",
   },
   {
     icon: MapPin,
@@ -25,7 +25,7 @@ const CARDS = [
   {
     icon: Zap,
     title: "Nothing to charge",
-    body:     "The tag has no battery, so it’s always ready — even after weeks of adventures.",
+    body: "The tag has no battery, so it's always ready  even after weeks of adventures.",
   },
 ];
 
@@ -36,8 +36,8 @@ export function PrivacyBento() {
         <div className="mx-auto max-w-2xl text-center">
           <span className="eyebrow">Why Pawgangs</span>
           <h2 className="display-lg mt-3">Identification, not surveillance.</h2>
-              <p className="mt-4 text-lg text-muted-foreground">
-                Everything a finder needs to help — and nothing you didn’t choose to share.
+          <p className="mt-4 text-lg text-muted-foreground">
+            Everything a finder needs to help  and nothing you didn't choose to share.
           </p>
         </div>
 
@@ -55,7 +55,7 @@ export function PrivacyBento() {
                 <p className="mt-1 text-sm text-muted-foreground">Choose exactly what a finder sees.</p>
                 <div className="mt-4 space-y-2.5">
                   {[
-                    ["Pet’s name", true],
+                    ["Petâ€™s name", true],
                     ["Your phone number", true],
                     ["Home address", false],
                   ].map(([label, on]) => (

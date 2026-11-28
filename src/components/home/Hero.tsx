@@ -14,12 +14,12 @@ export function Hero() {
             Smart pet safety, made human
           </span>
           <h1 className="display-xl mt-6 animate-fade-up [animation-delay:80ms]">
-            Lost? Let’s get
+            Lost? Lets get
             <br />
             them <em className="font-serif font-normal not-italic tracking-[-0.02em] text-coral">home.</em>
           </h1>
           <p className="mt-6 max-w-lg animate-fade-up text-lg leading-relaxed text-foreground [animation-delay:160ms]">
-            A little tag that makes a big difference. One tap from any phone opens your pet’s profile, so
+            A little tag that makes a big difference. One tap from any phone opens your pets profile, so
             whoever finds them can reach you in seconds.
           </p>
           <div className="mt-8 flex animate-fade-up flex-wrap gap-3 [animation-delay:240ms]">
@@ -65,7 +65,7 @@ export function Hero() {
               <div>
                 <p className="font-display text-sm font-bold text-ink">Bruno's tag was tapped</p>
                 <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
-                  <MapPin className="size-3" /> Indiranagar · just now
+                  <MapPin className="size-3" /> Indiranagar  just now
                 </p>
               </div>
             </div>

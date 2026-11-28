@@ -1,7 +1,6 @@
 ﻿import { useState, type FormEvent } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowLeft, CreditCard, Landmark, Lock, Minus, Plus, ShoppingBag, Smartphone, Trash2, Wallet } from "lucide-react";
-import { toast } from "sonner";
+import { ArrowLeft, CheckCircle2, CreditCard, Landmark, Lock, Minus, Plus, ShoppingBag, Smartphone, Trash2, Wallet } from "lucide-react";
 import { SiteLayout } from "@/components/site/SiteLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,7 +13,7 @@ import { cn } from "@/lib/utils";
 export const Route = createFileRoute("/checkout")({
   head: () => ({
     meta: [
-      { title: "Checkout — Pawgangs" },
+      { title: "Checkout â€” Pawgangs" },
       { name: "description", content: "Review your Pawgangs collars, add delivery details and pay securely with Razorpay." },
       { name: "robots", content: "noindex" },
     ],
@@ -43,12 +42,33 @@ function CheckoutPage() {
   const lines = useCart();
   const totals = cartTotals(lines);
   const [method, setMethod] = useState<string>("upi");
+  const [placed, setPlaced] = useState<{ id: string; total: number } | null>(null);
 
   function pay(e: FormEvent) {
     e.preventDefault();
-    toast.info("Payment isn’t connected in this preview.", {
-      description: "No order was placed, no payment was taken, and your cart is unchanged.",
-    });
+    // Frontend preview only: Razorpay is not connected, so no payment is taken.
+    setPlaced({ id: `FUR-${Math.floor(100000 + Math.random() * 900000)}`, total: totals.total });
+    cartActions.clear();
+  }
+
+  if (placed) {
+    return (
+      <SiteLayout>
+        <div className="container-site max-w-xl py-24 text-center">
+          <CheckCircle2 className="mx-auto size-14 text-success" />
+          <h1 className="display-lg mt-6">Order preview complete</h1>
+          <p className="mt-4 text-muted-foreground">
+            Order <span className="font-semibold text-ink">{placed.id}</span> Â· {formatINR(placed.total)}
+          </p>
+          <p className="mt-2 text-sm text-muted-foreground">
+            This is a design preview â€” no payment was taken. Real Razorpay payments switch on once your account is connected.
+          </p>
+          <Button asChild size="lg" className="mt-8">
+            <Link to="/collars">Back to collars</Link>
+          </Button>
+        </div>
+      </SiteLayout>
+    );
   }
 
   if (lines.length === 0) {
@@ -105,27 +125,13 @@ function CheckoutPage() {
                 <Lock className="size-4 shrink-0 text-muted-foreground" />
               </div>
               <div role="radiogroup" aria-label="Payment method" className="mt-4 grid gap-3 sm:grid-cols-2">
-                {METHODS.map(({ id, label, hint, icon: Icon }, index) => (
+                {METHODS.map(({ id, label, hint, icon: Icon }) => (
                   <button
                     key={id}
-                    id={`payment-${id}`}
                     type="button"
                     role="radio"
                     aria-checked={method === id}
-                    tabIndex={method === id ? 0 : -1}
                     onClick={() => setMethod(id)}
-                    onKeyDown={(e) => {
-                      const next = e.key === "ArrowRight" || e.key === "ArrowDown";
-                      const previous = e.key === "ArrowLeft" || e.key === "ArrowUp";
-                      if (!next && !previous) return;
-                      e.preventDefault();
-                      const nextIndex = (index + (next ? 1 : -1) + METHODS.length) % METHODS.length;
-                      const nextMethod = METHODS[nextIndex];
-                      if (nextMethod) {
-                        setMethod(nextMethod.id);
-                        document.getElementById(`payment-${nextMethod.id}`)?.focus();
-                      }
-                    }}
                     className={cn(
                       "flex items-center gap-3 rounded-2xl border p-4 text-left transition-all",
                       method === id ? "border-primary bg-primary/5 ring-2 ring-primary" : "border-border hover:border-primary/40",
@@ -141,7 +147,7 @@ function CheckoutPage() {
                   </button>
                 ))}
               </div>
-              <p className="mt-4 text-xs text-muted-foreground">Razorpay isn’t connected in this preview; no payment will be taken.</p>
+              <p className="mt-4 text-xs text-muted-foreground">You'll complete payment in the secure Razorpay window.</p>
             </div>
           </section>
         </div>

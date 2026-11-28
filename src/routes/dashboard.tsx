@@ -1,6 +1,5 @@
-import { useState, type FormEvent } from "react";
+﻿import { useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { toast } from "sonner";
 import {
   AlertTriangle,
   Bell,
@@ -16,18 +15,15 @@ import {
 import heroDog from "@/assets/hero-dog.jpg";
 import { Logo, PawMark } from "@/components/site/Logo";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/dashboard")({
   head: () => ({
     meta: [
-      { title: "Pet dashboard — Pawgangs" },
+      { title: "Pet dashboard â€” Pawgangs" },
       { name: "description", content: "See your pet's status, recent tag scans and what finders can see." },
-      { property: "og:title", content: "Pet dashboard — Pawgangs" },
+      { property: "og:title", content: "Pet dashboard â€” Pawgangs" },
       { property: "og:description", content: "Your pet's status, recent tag scans and privacy settings in one place." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -37,16 +33,16 @@ export const Route = createFileRoute("/dashboard")({
 });
 
 const NAV = [
-  { icon: LayoutGrid, label: "Overview", target: "#overview" },
-  { icon: PawMark, label: "My pets", target: "#pet-profile" },
-  { icon: History, label: "Scan history", target: "#recent-activity" },
-  { icon: Bell, label: "Notifications", target: "#recent-activity" },
-  { icon: Settings, label: "Settings", target: "#privacy-settings" },
-  { icon: User, label: "Profile", target: "#pet-profile" },
+  { icon: LayoutGrid, label: "Overview" },
+  { icon: PawMark, label: "My pets" },
+  { icon: History, label: "Scan history" },
+  { icon: Bell, label: "Notifications" },
+  { icon: Settings, label: "Settings" },
+  { icon: User, label: "Profile" },
 ];
 
 const DETAILS = [
-  { id: "name", label: "Pet’s name" },
+  { id: "name", label: "Petâ€™s name" },
   { id: "contact", label: "Owner phone number" },
   { id: "note", label: "Friendly note" },
   { id: "medical", label: "Medical notes" },
@@ -56,23 +52,9 @@ const DETAILS = [
 function DashboardPage() {
   const [lost, setLost] = useState(false);
   const [shared, setShared] = useState<Record<string, boolean>>({ name: true, contact: true, note: true, medical: false, address: false });
-  const [pet, setPet] = useState({ name: "Bruno", breed: "Golden retriever", age: "4 years" });
-  const [profileDraft, setProfileDraft] = useState(pet);
-  const [editing, setEditing] = useState(false);
-  const [selectedNav, setSelectedNav] = useState("Overview");
   const sharedCount = Object.values(shared).filter(Boolean).length;
 
-  function saveProfile(e: FormEvent) {
-    e.preventDefault();
-    setPet(profileDraft);
-    setEditing(false);
-    toast.success("Profile updated in this preview.", {
-      description: "Changes aren’t saved to an account.",
-    });
-  }
-
   return (
-    <>
     <div className="min-h-screen bg-background lg:grid lg:grid-cols-[260px_1fr]">
       <aside className="bg-sidebar text-sidebar-foreground lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col lg:p-6">
         <div className="flex items-center justify-between px-5 py-4 lg:block lg:p-0">
@@ -80,20 +62,18 @@ function DashboardPage() {
           <Link to="/" className="text-sm font-medium text-sidebar-foreground lg:hidden">Back to site</Link>
         </div>
         <nav aria-label="Dashboard" className="flex gap-1 overflow-x-auto px-4 pb-4 lg:mt-10 lg:flex-col lg:p-0">
-          {NAV.map(({ icon: Icon, label, target }) => (
-            <a
+          {NAV.map(({ icon: Icon, label }, i) => (
+            <span
               key={label}
-              href={target}
-              aria-current={selectedNav === label ? "location" : undefined}
-              onClick={() => setSelectedNav(label)}
+              aria-current={i === 0 ? "page" : undefined}
               className={cn(
-                "flex shrink-0 items-center gap-3 rounded-xl px-4 py-2.5 text-sm font-medium transition-colors",
-                selectedNav === label ? "bg-sidebar-accent text-sidebar-accent-foreground" : "hover:bg-sidebar-border",
+                "flex shrink-0 cursor-pointer items-center gap-3 rounded-xl px-4 py-2.5 text-sm font-medium transition-colors",
+                i === 0 ? "bg-sidebar-accent text-sidebar-accent-foreground" : "hover:bg-sidebar-border",
               )}
             >
               <Icon className="size-4" />
               {label}
-            </a>
+            </span>
           ))}
         </nav>
         <div className="mt-auto hidden lg:block">
@@ -105,12 +85,12 @@ function DashboardPage() {
             </Button>
           </div>
           <Link to="/" className="mt-4 flex items-center gap-3 px-4 py-2.5 text-sm font-medium hover:text-sidebar-primary">
-            <LogOut className="size-4" /> Back to site
+            <LogOut className="size-4" /> Sign out
           </Link>
         </div>
       </aside>
 
-      <main id="overview" className="px-5 py-8 sm:px-8 lg:px-12 lg:py-10">
+      <main className="px-5 py-8 sm:px-8 lg:px-12 lg:py-10">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <span className="eyebrow">Overview</span>
@@ -126,8 +106,8 @@ function DashboardPage() {
             <div className="flex items-start gap-3">
               <AlertTriangle className="mt-0.5 size-5 text-danger" />
               <div>
-                <p className="font-display font-bold text-danger">{pet.name} is marked as lost in this preview.</p>
-                <p className="text-sm text-foreground">This sample status isn’t shared with finders and won’t send alerts.</p>
+                <p className="font-display font-bold text-danger">Bruno is marked as lost.</p>
+                <p className="text-sm text-foreground">Finders now see your â€œlostâ€ message. Weâ€™ll alert you the moment his tag is tapped.</p>
               </div>
             </div>
             <Button onClick={() => setLost(false)}>Mark as found</Button>
@@ -135,12 +115,12 @@ function DashboardPage() {
         )}
 
         <div className="mt-8 grid gap-6 xl:grid-cols-3">
-          <div id="pet-profile" className="overflow-hidden rounded-3xl border border-border bg-card xl:col-span-2">
+          <div className="overflow-hidden rounded-3xl border border-border bg-card xl:col-span-2">
             <div className="grid sm:grid-cols-[220px_1fr]">
-              <img src={heroDog} alt={pet.name} className="h-56 w-full object-cover object-top sm:h-full" />
+              <img src={heroDog} alt="Bruno" className="h-56 w-full object-cover object-top sm:h-full" />
               <div className="p-7">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <h2 className="text-4xl font-extrabold">{pet.name}</h2>
+                  <h2 className="text-4xl font-extrabold">Bruno</h2>
                   {lost ? (
                     <span className="rounded-full bg-danger-soft px-3 py-1 text-xs font-semibold text-danger">Marked as lost</span>
                   ) : (
@@ -149,10 +129,10 @@ function DashboardPage() {
                     </span>
                   )}
                 </div>
-                <p className="mt-1 text-muted-foreground">{pet.breed} · {pet.age}</p>
+                <p className="mt-1 text-muted-foreground">Golden retriever Â· 4 years</p>
                 <dl className="mt-6 divide-y divide-border text-[15px]">
                   {[
-                    ["Collar", "PL-20481 · Powder blue"],
+                    ["Collar", "PL-20481 Â· Powder blue"],
                     ["Last tapped", "2 days ago"],
                     ["Vet", "Dr. Kapoor, Indiranagar"],
                   ].map(([k, v]) => (
@@ -166,13 +146,7 @@ function DashboardPage() {
                   <Button variant={lost ? "default" : "destructive"} onClick={() => setLost((v) => !v)}>
                     {lost ? "Mark as found" : "Mark as lost"}
                   </Button>
-                  <Button
-                    variant="soft"
-                    onClick={() => {
-                      setProfileDraft(pet);
-                      setEditing(true);
-                    }}
-                  >
+                  <Button variant="soft">
                     <PencilLine /> Edit profile
                   </Button>
                 </div>
@@ -180,7 +154,7 @@ function DashboardPage() {
             </div>
           </div>
 
-          <div id="privacy-settings" className="rounded-3xl border border-border bg-card p-7">
+          <div className="rounded-3xl border border-border bg-card p-7">
             <div className="flex items-center justify-between">
               <div>
                 <span className="eyebrow">Privacy</span>
@@ -188,7 +162,7 @@ function DashboardPage() {
               </div>
               <Eye className="size-5 text-muted-foreground" />
             </div>
-            <p className="mt-1 text-sm text-muted-foreground">Changes are shown in this dashboard preview only.</p>
+            <p className="mt-1 text-sm text-muted-foreground">What a finder can see when they tap.</p>
             <ul className="mt-5 space-y-4">
               {DETAILS.map((d) => (
                 <li key={d.id} className="flex items-center justify-between gap-3">
@@ -203,14 +177,14 @@ function DashboardPage() {
             </ul>
           </div>
 
-          <div id="recent-activity" className="rounded-3xl border border-border bg-card p-7 xl:col-span-2">
+          <div className="rounded-3xl border border-border bg-card p-7 xl:col-span-2">
             <h3 className="text-xl font-bold">Recent activity</h3>
             <ul className="mt-5 space-y-1">
               {[
                 { icon: Eye, title: "Profile viewed by a finder", sub: "Tapped near 100 Feet Road", time: "2 days ago", tone: "bg-tile-sky text-ink" },
                 { icon: MapPin, title: "Location shared", sub: "Near Cubbon Park", time: "2 days ago", tone: "bg-tile-rose text-coral" },
                 { icon: PencilLine, title: "Medical notes updated", sub: "Added allergy: chicken", time: "Last week", tone: "bg-success-soft text-success" },
-                { icon: Bell, title: "Collar registered", sub: `PL-20481 linked to ${pet.name}`, time: "Mar 2026", tone: "bg-secondary text-ink" },
+                { icon: Bell, title: "Collar registered", sub: "PL-20481 linked to Bruno", time: "Mar 2026", tone: "bg-secondary text-ink" },
               ].map(({ icon: Icon, title, sub, time, tone }) => (
                 <li key={title} className="flex items-center gap-4 rounded-2xl p-3 transition-colors hover:bg-muted">
                   <span className={`grid size-11 shrink-0 place-items-center rounded-xl ${tone}`}>
@@ -242,38 +216,11 @@ function DashboardPage() {
                 </span>
               </span>
             </div>
-            <p className="mt-4 text-sm text-muted-foreground">Shared by the finder · 2 days ago</p>
+            <p className="mt-4 text-sm text-muted-foreground">Shared by the finder Â· 2 days ago</p>
           </div>
         </div>
       </main>
     </div>
-    <Dialog open={editing} onOpenChange={setEditing}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Edit pet profile</DialogTitle>
-          <DialogDescription>Update the sample profile shown on this dashboard.</DialogDescription>
-        </DialogHeader>
-        <form onSubmit={saveProfile} className="grid gap-4">
-          <div className="grid gap-2">
-            <Label htmlFor="pet-name">Pet’s name</Label>
-            <Input id="pet-name" value={profileDraft.name} onChange={(e) => setProfileDraft((draft) => ({ ...draft, name: e.target.value }))} required />
-          </div>
-          <div className="grid gap-2">
-            <Label htmlFor="pet-breed">Breed</Label>
-            <Input id="pet-breed" value={profileDraft.breed} onChange={(e) => setProfileDraft((draft) => ({ ...draft, breed: e.target.value }))} required />
-          </div>
-          <div className="grid gap-2">
-            <Label htmlFor="pet-age">Age</Label>
-            <Input id="pet-age" value={profileDraft.age} onChange={(e) => setProfileDraft((draft) => ({ ...draft, age: e.target.value }))} required />
-          </div>
-          <div className="flex justify-end gap-3 pt-2">
-            <Button type="button" variant="soft" onClick={() => setEditing(false)}>Cancel</Button>
-            <Button type="submit">Save changes</Button>
-          </div>
-        </form>
-      </DialogContent>
-    </Dialog>
-    </>
   );
 }
 
