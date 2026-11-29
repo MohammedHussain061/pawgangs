@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sign in · Furrever</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600&family=Young+Serif&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#ffffff; --panel:#fdeef1; --panel-2:#f9dbe3; --ink:#2b1d24; --muted:#7b6a72;
+  --line:#ecdfe3; --rose:#b8486b; --rose-d:#9c3757; --field:#fffafb; --err:#b3261e;
+  color-scheme:light;
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#1a1216; --panel:#2a1a21; --panel-2:#3a2330; --ink:#f7eaee; --muted:#b9a3ab;
+    --line:#3b2a32; --rose:#e27b9b; --rose-d:#ee93ae; --field:#21161b; --err:#ff8a80; color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#1a1216; --panel:#2a1a21; --panel-2:#3a2330; --ink:#f7eaee; --muted:#b9a3ab;
+  --line:#3b2a32; --rose:#e27b9b; --rose-d:#ee93ae; --field:#21161b; --err:#ff8a80; color-scheme:dark;
+}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Figtree",system-ui,-apple-system,"Segoe UI",sans-serif;font-size:16px;line-height:1.5;-webkit-font-smoothing:antialiased}
+.page{min-height:100vh;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr)}
+.pane{display:flex;flex-direction:column;padding:32px clamp(24px,6vw,88px)}
+.brand{display:flex;align-items:center;gap:10px;font-family:"Young Serif",Georgia,serif;font-size:22px;letter-spacing:.2px}
+.brand svg{width:30px;height:30px}
+main{flex:1;display:flex;flex-direction:column;justify-content:center;max-width:400px;width:100%;margin:0 auto;padding:36px 0}
+h1{font-family:"Young Serif",Georgia,serif;font-weight:400;font-size:clamp(30px,3.4vw,40px);line-height:1.12;margin:0 0 10px;letter-spacing:-.01em}
+.sub{color:var(--muted);margin:0 0 28px}
+.social{display:grid;gap:10px}
+.sbtn{display:flex;align-items:center;justify-content:center;gap:10px;height:48px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:12px;font:500 15px/1 "Figtree",system-ui,sans-serif;cursor:pointer;transition:border-color .2s,background .2s,transform .15s}
+.sbtn:hover{border-color:var(--rose);background:var(--field)}
+.sbtn:active{transform:scale(.985)}
+.sbtn svg{width:20px;height:20px}
+.sbtn.apple{background:#111;color:#fff;border-color:#111}
+.sbtn.apple:hover{background:#2a2a2a;border-color:#2a2a2a}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .sbtn.apple{background:#fff;color:#111;border-color:#fff}}
+.or{display:flex;align-items:center;gap:14px;color:var(--muted);font-size:13px;margin:22px 0}
+.or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}
+form{display:grid;gap:16px}
+.field label{display:block;font-size:14px;font-weight:500;margin-bottom:6px}
+.wrap{position:relative}
+input[type=email],input[type=password],input[type=text]{width:100%;height:48px;padding:0 14px;border:1px solid var(--line);border-radius:12px;background:var(--field);color:var(--ink);font:400 15px "Figtree",system-ui,sans-serif;transition:border-color .2s,box-shadow .2s}
+input::placeholder{color:#b5a4ab}
+input:focus{outline:none;border-color:var(--rose);box-shadow:0 0 0 4px color-mix(in srgb,var(--rose) 18%,transparent)}
+.field.bad input{border-color:var(--err)}
+.msg{display:none;color:var(--err);font-size:13px;margin-top:6px}
+.field.bad .msg{display:block}
+.eye{position:absolute;right:6px;top:6px;height:36px;padding:0 10px;border:0;background:none;color:var(--muted);font:500 13px "Figtree",sans-serif;cursor:pointer;border-radius:8px}
+.eye:hover{color:var(--ink)}
+.row{display:flex;justify-content:space-between;align-items:center;font-size:14px}
+.check{display:flex;align-items:center;gap:8px;color:var(--muted);cursor:pointer}
+.check input{accent-color:var(--rose);width:16px;height:16px;margin:0}
+a{color:var(--rose);text-decoration:none;font-weight:500}
+a:hover{color:var(--rose-d);text-decoration:underline;text-underline-offset:3px}
+.go{height:50px;border:0;border-radius:12px;background:var(--rose);color:#fff;font:600 15px "Figtree",system-ui,sans-serif;cursor:pointer;transition:background .2s,transform .15s}
+.go:hover{background:var(--rose-d)}
+.go:active{transform:scale(.985)}
+.go[disabled]{opacity:.85;cursor:progress}
+.go .dots{display:none;gap:5px;justify-content:center}
+.go.load .t{display:none}.go.load .dots{display:flex}
+.dots i{width:6px;height:6px;border-radius:50%;background:#fff;animation:b 1s infinite ease-in-out}
+.dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}
+@keyframes b{0%,80%,100%{transform:translateY(0);opacity:.5}40%{transform:translateY(-4px);opacity:1}}
+.status{min-height:20px;font-size:14px;color:var(--rose-d);text-align:center;margin:0;transition:color .2s}
+.status.bad{color:var(--err);font-weight:500}
+.status.good{color:#15803d;font-weight:600}
+.foot{margin-top:6px;text-align:center;color:var(--muted);font-size:14px}
+:focus-visible{outline:2px solid var(--rose);outline-offset:2px}
+.legal{font-size:12.5px;color:var(--muted);text-align:center;max-width:400px;margin:0 auto}
+.legal a{font-weight:400;color:inherit;text-decoration:underline;text-underline-offset:2px}
+
+.art{position:relative;background:var(--panel);overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:48px 32px;text-align:center}
+.art::before,.art::after{content:"";position:absolute;border-radius:50%;background:var(--panel-2);opacity:.7}
+.art::before{width:520px;height:520px;left:-200px;bottom:-260px}
+.art::after{width:340px;height:340px;right:-120px;top:-130px}
+.hang{position:relative;z-index:1;transform-origin:50% 0;animation:sway 6s ease-in-out infinite;display:flex;flex-direction:column;align-items:center}
+@keyframes sway{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(3deg)}}
+.strap{width:14px;height:120px;background:linear-gradient(90deg,var(--rose-d),var(--rose));border-radius:0 0 4px 4px}
+.ring{width:34px;height:34px;border:4px solid #c9a7b2;border-radius:50%;margin-top:-6px}
+.tag{width:220px;height:220px;border-radius:50%;background:#fff;margin-top:-10px;display:grid;place-items:center;box-shadow:0 22px 40px -18px rgba(120,40,70,.35),inset 0 0 0 7px #fff,inset 0 0 0 9px #f3cdd8;position:relative}
+.tag .hole{position:absolute;top:10px;left:50%;width:14px;height:14px;margin-left:-7px;border-radius:50%;background:var(--panel);box-shadow:inset 0 1px 2px rgba(0,0,0,.18)}
+.qr{width:128px;height:128px;margin-top:14px;display:block}
+.quote{position:relative;z-index:1;margin-top:44px;max-width:360px;opacity:0;animation:rise .9s .5s cubic-bezier(.2,.7,.2,1) forwards}
+.quote p{font-family:"Young Serif",Georgia,serif;font-size:clamp(22px,2.2vw,28px);line-height:1.3;margin:0 0 10px;color:#2b1d24}
+.quote span{color:#6f5560;font-size:15px}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .quote p{color:var(--ink)}:root:not([data-theme="light"]) .quote span{color:var(--muted)}}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.in,.pane .brand{opacity:0;animation:rise .7s cubic-bezier(.2,.7,.2,1) forwards}
+.d1{animation-delay:.05s}.d2{animation-delay:.15s}.d3{animation-delay:.25s}.d4{animation-delay:.35s}
+
+@media (max-width:860px){
+  .page{grid-template-columns:1fr}
+  .art{order:-1;padding:28px 24px 30px;flex-direction:row;gap:22px;text-align:left;justify-content:center}
+  .strap{height:34px}.tag{width:110px;height:110px}.qr{width:62px;height:62px;margin-top:8px}.ring{width:20px;height:20px;border-width:3px}
+  .tag .hole{width:8px;height:8px;margin-left:-4px;top:6px}
+  .quote{margin-top:0;max-width:220px}.quote p{font-size:18px}.quote span{display:none}
+  .art::before,.art::after{display:none}
+  .pane{padding-top:24px}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+  .in,.quote,.pane .brand{opacity:1}
+}
+</style>
+</head>
+<body>
+<div class="page">
+  <section class="pane">
+    <div class="brand">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><g fill="#b8486b"><ellipse cx="16" cy="21" rx="7" ry="6"/><ellipse cx="7" cy="13" rx="3" ry="4" transform="rotate(-18 7 13)"/><ellipse cx="25" cy="13" rx="3" ry="4" transform="rotate(18 25 13)"/><ellipse cx="12" cy="7" rx="2.8" ry="3.8"/><ellipse cx="20" cy="7" rx="2.8" ry="3.8"/></g></svg>
+      Furrever
+    </div>
+
+    <main>
+      <h1 class="in d1">Hello, pet parent.</h1>
+      <p class="sub in d1">Sign in to look after your pet’s tag and details.</p>
+
+      <div class="social in d2">
+        <button class="sbtn" type="button" data-provider="Google">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.52 12.27c0-.85-.08-1.67-.22-2.45H12v4.64h6.46a5.52 5.52 0 0 1-2.4 3.62v3h3.88c2.27-2.09 3.58-5.17 3.58-8.81z"/><path fill="#34A853" d="M12 24c3.24 0 5.96-1.07 7.94-2.91l-3.88-3c-1.07.72-2.45 1.15-4.06 1.15-3.13 0-5.78-2.11-6.73-4.96H1.27v3.1A12 12 0 0 0 12 24z"/><path fill="#FBBC05" d="M5.27 14.28A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.37-2.28v-3.1H1.27A12 12 0 0 0 0 12c0 1.94.46 3.77 1.27 5.38l4-3.1z"/><path fill="#EA4335" d="M12 4.76c1.76 0 3.34.61 4.59 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.27 6.62l4 3.1C6.22 6.87 8.87 4.76 12 4.76z"/></svg>
+          Continue with Google
+        </button>
+        <button class="sbtn apple" type="button" data-provider="Apple">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.365 1.43c0 1.14-.493 2.27-1.177 3.08-.744.9-1.99 1.57-2.987 1.57-.12 0-.23-.02-.3-.03-.01-.06-.04-.22-.04-.39 0-1.15.572-2.27 1.206-2.98.804-.94 2.142-1.64 3.248-1.68.03.13.05.28.05.43zm4.565 15.71c-.03.07-.463 1.58-1.518 3.12-.945 1.34-1.94 2.71-3.43 2.71-1.517 0-1.9-.88-3.63-.88-1.698 0-2.302.91-3.67.91-1.377 0-2.332-1.26-3.428-2.8-1.287-1.82-2.323-4.63-2.323-7.28 0-4.28 2.797-6.55 5.552-6.55 1.448 0 2.675.95 3.6.95.865 0 2.222-1.01 3.902-1.01.613 0 2.886.06 4.374 2.19-.13.09-2.383 1.37-2.383 4.19 0 3.26 2.854 4.42 2.955 4.45z"/></svg>
+          Continue with Apple
+        </button>
+      </div>
+
+      <div class="or in d3">or sign in with email</div>
+
+      <form id="f" class="in d3" novalidate>
+        <div class="field" id="fe">
+          <label for="email">Email address</label>
+          <input id="email" type="email" autocomplete="email" placeholder="you@gmail.com" required>
+          <div class="msg">Enter a valid email address, like name@gmail.com.</div>
+        </div>
+        <div class="field" id="fp">
+          <label for="pw">Password</label>
+          <div class="wrap">
+            <input id="pw" type="password" autocomplete="current-password" placeholder="Your password" required>
+            <button class="eye" id="eye" type="button" aria-label="Show password" aria-pressed="false">Show</button>
+          </div>
+          <div class="msg">Enter your password to continue.</div>
+        </div>
+        <div class="row">
+          <label class="check"><input type="checkbox" checked> Keep me signed in</label>
+          <a href="#forgot">Forgot password?</a>
+        </div>
+        <button class="go" id="go" type="submit"><span class="t">Sign in</span><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span></button>
+        <p class="status" id="st" role="status" aria-live="polite"></p>
+      </form>
+
+      <p class="foot in d4">New to Furrever? <a href="#signup">Create an account</a></p>
+    </main>
+
+    <p class="legal">By continuing you agree to our <a href="#terms">Terms</a> and <a href="#privacy">Privacy Policy</a>.</p>
+  </section>
+
+  <aside class="art" aria-hidden="true">
+    <div class="hang">
+      <div class="strap"></div>
+      <div class="ring"></div>
+      <div class="tag"><span class="hole"></span><svg class="qr" id="qr" viewBox="0 0 25 25" shape-rendering="crispEdges"></svg></div>
+    </div>
+    <div class="quote">
+      <p>Fresh water, a soft bed, and a tag that always finds the way home.</p>
+      <span>Because every wag deserves a happy ending.</span>
+    </div>
+  </aside>
+</div>
+
+<script>
+(function(){
+  var n=25,s=7,out="",seed=11;
+  function rnd(){seed=(seed*16807)%2147483647;return seed/2147483647}
+  function finder(x,y){return '<rect x="'+x+'" y="'+y+'" width="7" height="7" fill="#2b1d24"/><rect x="'+(x+1)+'" y="'+(y+1)+'" width="5" height="5" fill="#fff"/><rect x="'+(x+2)+'" y="'+(y+2)+'" width="3" height="3" fill="#b8486b"/>'}
+  for(var y=0;y<n;y++)for(var x=0;x<n;x++){
+    var inF=(x<s+1&&y<s+1)||(x>n-s-2&&y<s+1)||(x<s+1&&y>n-s-2);
+    if(!inF&&rnd()>.52)out+='<rect x="'+x+'" y="'+y+'" width="1" height="1" fill="#2b1d24"/>';
+  }
+  out+=finder(0,0)+finder(n-7,0)+finder(0,n-7);
+  document.getElementById("qr").innerHTML=out;
+})();
+
+var f = document.getElementById("f"),
+    em = document.getElementById("email"),
+    pw = document.getElementById("pw"),
+    st = document.getElementById("st"),
+    go = document.getElementById("go"),
+    eye = document.getElementById("eye"),
+    rem = document.querySelector(".check input");
+
+var API_BASE = (window.location.protocol === "file:" || window.location.port !== "8000")
+  ? "http://localhost:8000/api/v1"
+  : "/api/v1";
+
+eye.addEventListener("click", function(){
+  var show = pw.type === "password";
+  pw.type = show ? "text" : "password";
+  eye.textContent = show ? "Hide" : "Show";
+  eye.setAttribute("aria-pressed", show);
+  eye.setAttribute("aria-label", show ? "Hide password" : "Show password");
+});
+
+function mark(id, bad){
+  document.getElementById(id).classList.toggle("bad", bad);
+}
+
+function setStatus(msg, isBad, isGood){
+  st.textContent = msg;
+  st.classList.toggle("bad", !!isBad);
+  st.classList.toggle("good", !!isGood);
+}
+
+function setLoading(isLoading){
+  go.classList.toggle("load", isLoading);
+  go.disabled = isLoading;
+}
+
+em.addEventListener("input", function(){ mark("fe", false); setStatus("", false); });
+pw.addEventListener("input", function(){ mark("fp", false); setStatus("", false); });
+
+f.addEventListener("submit", async function(e){
+  e.preventDefault();
+  var email = em.value.trim();
+  var password = pw.value;
+  var okE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+  var okP = password.length > 0;
+  mark("fe", !okE);
+  mark("fp", !okP);
+  if(!okE){ em.focus(); return; }
+  if(!okP){ pw.focus(); return; }
+
+  setLoading(true);
+  setStatus("Signing in…", false, false);
+
+  try {
+    var res = await fetch(API_BASE + "/auth/web/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({
+        email: email,
+        password: password,
+        remember_me: rem ? rem.checked : true
+      })
+    });
+
+    var data = await res.json().catch(function(){ return {}; });
+
+    if (res.ok) {
+      setStatus("Signed in. Taking you to your account…", false, true);
+      setTimeout(function(){
+        window.location.href = "/dashboard.html";
+      }, 1000);
+    } else if (res.status === 401) {
+      setStatus(data.detail || "Invalid email or password.", true);
+    } else if (res.status === 429) {
+      var wait = res.headers.get("Retry-After");
+      setStatus("Too many login attempts." + (wait ? " Please wait " + wait + "s." : " Please try again later."), true);
+    } else if (res.status === 503) {
+      setStatus("Authentication service unavailable. Please try again.", true);
+    } else {
+      setStatus(data.detail || "An unexpected error occurred during sign in.", true);
+    }
+  } catch (err) {
+    setStatus("Network error: could not connect to Furever API server (http://localhost:8000).", true);
+  } finally {
+    setLoading(false);
+  }
+});
+
+(function checkUrlParams(){
+  var params = new URLSearchParams(window.location.search);
+  var error = params.get("error");
+  var email = params.get("email");
+  if (!error) return;
+
+  if (error === "account_exists_link_required") {
+    if (email) {
+      em.value = email;
+    }
+    setStatus("An account with this email already exists. Please sign in with your password to link your account.", true);
+  } else if (error === "cancelled") {
+    setStatus("Sign in was cancelled.", false);
+  } else if (error === "state_expired") {
+    setStatus("Sign in session expired. Please try again.", true);
+  } else if (error === "google_not_configured" || error.indexOf("Google OAuth") !== -1) {
+    setStatus("Google Sign-In is not currently configured on this environment.", true);
+  } else if (error === "apple_not_configured" || error.indexOf("Apple OAuth") !== -1) {
+    setStatus("Apple Sign-In is not currently configured on this environment.", true);
+  } else {
+    setStatus("Sign in error: " + decodeURIComponent(error), true);
+  }
+})();
+
+document.querySelectorAll(".sbtn").forEach(function(b){
+  b.addEventListener("click", function(){
+    var provider = b.getAttribute("data-provider").toLowerCase();
+    setStatus("Connecting to " + (provider === "google" ? "Google" : "Apple") + "…", false);
+    window.location.href = API_BASE + "/auth/oauth/" + provider + "/authorize";
+  });
+});
+
+var forgotLink = document.querySelector('a[href="#forgot"]');
+if (forgotLink) {
+  forgotLink.addEventListener("click", function(e){
+    e.preventDefault();
+    setStatus("Password self-service recovery is scheduled for Phase 2C. Please contact support.", false);
+  });
+}
+
+var signupLink = document.querySelector('a[href="#signup"]');
+if (signupLink) {
+  signupLink.addEventListener("click", function(e){
+    e.preventDefault();
+    setStatus("Account onboarding is available via /api/v1/auth/register.", false);
+  });
+}
+</script>
+</body>
+</html>

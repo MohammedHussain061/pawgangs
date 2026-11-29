@@ -5,29 +5,33 @@
 
 ## 1. Architecture overview
 
-Furever uses a **modular monolith**: one FastAPI application with clearly separated domain modules, one PostgreSQL database, Redis for short-lived state and rate limiting, and S3-compatible object storage for pet photos.
-
-Do not introduce microservices, Kubernetes, Kafka or a separate worker platform without a demonstrated requirement and explicit approval.
+Furever uses a **modular monolith**: one FastAPI application with clearly separated domain modules, one PostgreSQL database with hardened connection pooling, Redis for rate limiting, session caching, and token revocation blocklists, and S3-compatible object storage for pet photos.
 
 ```text
-Owner mobile app (React Native / Expo)       Finder web page
-                 |                                  |
+Owner Web / Finder Web / Future Mobile
+                 |
                  +--------------- HTTPS ------------+
                                   |
                          Cloudflare / TLS
                                   |
-                         FastAPI application
+                         FastAPI Application
                            /api/v1 routes
                                   |
           +-----------------------+-----------------------+
           |                       |                       |
-     PostgreSQL                 Redis              S3-compatible
-  durable records,              rate limits,        pet photos
-  relationships, events         short-lived state
-          |
-  Notification outbox
-          |
-  Notification worker/process --> Firebase Cloud Messaging
+     PostgreSQL                 Redis               S3-Compatible
+  durable records,         rate limiting,        pet photos & avatars
+  relationships,          revocation blocklist,   (5MB max, MIME/magic-byte
+  transactional outbox     geocoding cache         validated, presigned URLs)
+          |                       |
+  Notification Outbox             |
+  (SKIP LOCKED polling)           |
+          |                       |
+  Notification Worker (Standalone / In-Process)
+          +--> SendGrid / SMTP (Email Alerts)
+          +--> Twilio (Urgent SMS Alerts)
+          +--> Twilio / WhatsApp Business (Urgent WhatsApp Alerts)
+          +--> In-Dashboard Notifications (Real-time polling)
 ```
 
 The diagram is logical, not a commitment to separate deployable services. The API and background processing may run in the same deployment initially, provided work is safely retried and does not block request handling.
@@ -136,23 +140,33 @@ OAuth identity is a separate provider identity linked to an internal user. Never
 5. Owner claims with serial plus PIN. Lock the tag after five incorrect PIN attempts.
 6. A claimed tag can be assigned to one of that owner's pets. Enforce state transitions and uniqueness transactionally.
 
-### 5.4 Finder validation and scan
+### 5.4 Finder validation, immediate scan registration, and location permission
 
-1. Finder opens the common QR/NFC destination and manually enters the printed serial.
+1. Finder opens the common QR/NFC destination (`/found`) and manually enters the printed serial.
 2. Verify Turnstile and apply rate limits. Validate serial format and check character before a database lookup.
-3. Unknown, disabled, unassigned and revoked serials return the same neutral response with similar timing.
-4. Successful validation creates a signed finder session lasting 15 minutes.
-5. Explain location use and request browser geolocation consent. No location is collected before consent.
+3. Unknown, disabled, unassigned and revoked serials return the same neutral response with similar timing without creating scan records or notifications.
+4. **Immediate Scan Registration**: On valid serial resolution, immediately create a persistent `ScanEvent` (`location_provenance='none'`, `coarse_area='Location not shared'`, `location_consent_status='not_requested'`), persistent in-dashboard `Notification` ("Location pending or not shared"), and transactional `NotificationOutbox` jobs (Email, SMS, WhatsApp) within the same database transaction. Return `scan_id` and allow-listed public recovery profile.
+5. **Decoupled Location Permission**: After profile resolution, prompt the finder for approximate location consent.
+   - If granted: Mathematically generalize coordinates server-side to a coarse geographic grid (~0.05° cells, >= 5,000 m uncertainty radius). Update the **same** `ScanEvent` (`location_provenance='gps'`, `coarse_area=coarse_label`, `generalized_latitude`, `generalized_longitude`, `uncertainty_radius_meters`) and update the associated in-dashboard `Notification`. Zero duplicate scan events or duplicate notifications are created.
+   - If denied: Update `ScanEvent.location_consent_status='denied'`. Retain `location_provenance='none'` and `coarse_area='Location not shared'`. No secondary notification is created.
+   - If ignored/closed: The immediate scan and notifications already recorded remain durable and intact.
 6. IP-based fallback is **disabled at MVP launch**. If GPS is denied, provenance is `none`.
-7. Snap coordinates server-side to a coarse area with radius of at least 5 km. Never persist raw GPS or raw IP.
-8. On successful serial validation, immediately create the scan event (`not_requested`, provenance `none`) and notification outbox record in the same transaction. Later location consent may update the scan event; notification does not wait for or depend on location permission.
-9. Finder receives the owner-approved public projection, which includes the owner's verified primary phone number and WhatsApp contact as required public recovery fields. Emergency contacts remain private by default.
+7. Never persist raw GPS or raw IP. Discard raw coordinates immediately after generalization.
+8. Finder receives the owner-approved public projection, which includes the owner's verified primary phone number and WhatsApp contact as required public recovery fields. Sensitive care/medical details default to private.
 
-A scan location is a historical scan area, not the pet's live location. No continuous tracking.
+A scan location is a historical scan area, not the pet's live location. No continuous tracking. In the owner dashboard, the location is rendered via Google Maps JavaScript API with an explicit Circle overlay (using `uncertainty_radius_meters` from the backend) and labeled "Approximate last scan area" (no precise finder pin).
 
-### 5.5 Notifications
+### 5.5 Multi-channel notifications
 
-Persist notification intent in an outbox as part of the relevant database transaction. A worker delivers FCM messages with bounded retries, backoff and failure tracking. Enforce no more than one push per tag per two minutes; merge updates within that window. Use an email fallback hook, not an unapproved email product expansion.
+Persist notification intent across multiple channels as part of the scan event database transaction:
+1. **In-Dashboard Persistent Notifications** (`Notification` model): Immediately created for every valid scan, tracking unread state and coarse location. Initial message: "Someone checked [Pet]'s tag. Location pending or not shared." Updated dynamically if coarse location is subsequently provided.
+2. **Multi-Channel External Outbox** (`NotificationOutbox` model):
+   - Email: Scheduled for owner's registered email.
+   - SMS: Scheduled for owner's verified primary phone number (if verified and configured).
+   - WhatsApp: Scheduled for owner's verified primary phone number (if verified and WhatsApp enabled).
+3. **Channel Isolation & Resilience**: Each outbox row is processed independently with `SELECT ... FOR UPDATE SKIP LOCKED`. A failure in one channel (e.g. SMS provider down) never prevents delivery across other channels (in-dashboard, WhatsApp, Email).
+4. **Flood Protection**: External alerts are throttled to at most one message cycle per tag per two-minute window. Scans within the window create in-app dashboard notification history but suppress redundant external floods.
+5. **Background Outbox Worker** (`process_outbox_queue`): Processes pending tasks with bounded exponential backoff retries (30s * 2^(attempts-1)) and maximum attempt lockout (5 attempts). Unconfigured providers fail safely (return False) without fabricating delivery.
 
 ## 6. Data and security boundaries
 
@@ -179,6 +193,25 @@ Operational requirements:
 - A documented restore drill before release and recurring restore tests.
 - Monitoring, error reporting, uptime alerts and operational runbook.
 - Secrets supplied through environment/secret management; never committed.
+
+### 7.1 Operational Runbook (Local Docker Compose vs. Production)
+
+> **Distinction:** Local development runs PostgreSQL 15 (`db`), Redis 7 (`redis`), LocalStack S3 (`minio`), `api`, and `worker` via `compose.yaml`. Production uses managed Supabase PostgreSQL (TLS + PgBouncer `DB_POOL_MODE=transaction`), TLS Redis (`rediss://`), explicit `ALLOWED_HOSTS`/`CORS_ALLOWED_ORIGINS`, `ENVIRONMENT=production`, and `ENABLE_IN_PROCESS_OUTBOX_WORKER=false` (with `worker` running standalone).
+
+- **Build images:** `docker compose -f D:\Furrever\compose.yaml build` (builds `furrever-api` and `furrever-worker` from `backend/Dockerfile` without dev-only packages).
+- **Start / stop stack:** `docker compose -f D:\Furrever\compose.yaml up -d` / `docker compose -f D:\Furrever\compose.yaml stop` (never pass `-v` unless intentionally wiping volumes).
+- **Check service health:** `docker compose -f D:\Furrever\compose.yaml ps`; API liveness `GET /health` (`200`), dependency readiness `GET /ready` (`200` when DB + Redis respond, `503` otherwise).
+- **View API & worker logs:** `docker compose -f D:\Furrever\compose.yaml logs -f api` and `docker compose -f D:\Furrever\compose.yaml logs -f worker`.
+- **Restart services:** `docker compose -f D:\Furrever\compose.yaml restart api` or `docker compose -f D:\Furrever\compose.yaml restart worker` (`stop_grace_period: 35s` allows the worker's 30s graceful drain to finish).
+- **Run Alembic safely:** Check current revision with `docker exec furrever-api-1 alembic current` (API startup never runs migrations automatically). Run upgrades explicitly against the target `DATABASE_URL` only after taking a backup: `alembic upgrade head`.
+- **Create database backup (local):** `docker exec furrever-db-1 pg_dump -U postgres -Fc -d <db_name> -f /tmp/backup.dump` and copy out with `docker cp furrever-db-1:/tmp/backup.dump ./data/backups/backup.dump`.
+- **Restore into isolated database:** `docker exec furrever-db-1 psql -U postgres -c "CREATE DATABASE <temp_db>;"` followed by `docker exec furrever-db-1 pg_restore -U postgres -d <temp_db> /tmp/backup.dump`. Verify `alembic_version` and table counts before touching any primary database, then `DROP DATABASE <temp_db>;`.
+- **Diagnose common startup failures:**
+  - `ValidationError` on startup in `production`: check `DATABASE_URL`/`REDIS_URL` (no `localhost` placeholders), `JWT_SIGNING_KEY` (>=32 chars, no `dev`), `RATE_LIMIT_HMAC_KEY`, and `OTP_HMAC_KEY`.
+  - `api` / `worker` cannot reach DB in Compose: ensure `COMPOSE_DATABASE_URL` (or default `db:5432`) points to `db`, not `localhost`.
+  - `/ready` returns `503`: check `details.db` and `details.redis` in the JSON body and verify `db`/`redis` container health.
+- **Persistent media storage:** Local uploads are stored on the host at `./data/uploads` mounted to `/app/data/uploads` in `api`. Container restarts preserve all uploaded files; container-local paths outside `/app/data/uploads` are ephemeral and must not be used for durable storage. Production uses `STORAGE_PROVIDER=s3`.
+- **Rollback a failed deployment:** Tag/retain the previous working image (`docker tag furrever-api:latest furrever-api:prev`), redeploy the prior image tag, and if a schema migration was applied, restore from the pre-migration `pg_dump` backup into an isolated DB first to verify before cutover.
 
 ## 8. Quality gates
 

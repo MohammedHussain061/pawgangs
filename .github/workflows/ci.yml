@@ -9,19 +9,75 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: furever_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
+
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/furever_test
+      TEST_DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/furever_test
+      REDIS_URL: redis://localhost:6379/0
+      TESTING: "true"
+      SECRET_KEY: "ci-test-secret-key-for-jwt-signing-minimum-32-chars"
+      RATE_LIMIT_HMAC_KEY: "ci-test-rate-limit-hmac-key-for-tags-and-ip-masking"
+      MAPS_BROWSER_KEY: "ci-mock-google-maps-browser-key"
+
     steps:
       - uses: actions/checkout@v4
+
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+          cache: "pip"
+
       - name: Install dependencies
         run: |
-          pip install --upgrade pip
-          pip install .[dev]
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+          pip install pyrefly || true
+
+      - name: Run database migrations for test database
+        run: |
+          alembic upgrade head
+
       - name: Lint with ruff
-        run: ruff check .
+        run: ruff check app tests
+
       - name: Type check with mypy
         run: mypy app
-      - name: Test with pytest
-        run: pytest
+
+      - name: Type check with pyrefly
+        run: |
+          if command -v pyrefly &> /dev/null; then
+            pyrefly check app tests
+          else
+            echo "Pyrefly not available in pip, skipping..."
+          fi
+
+      - name: Run test suite with pytest
+        run: pytest -v --tb=short

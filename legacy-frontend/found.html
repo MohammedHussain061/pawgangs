@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Found a Pet · Furrever Recovery</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Young+Serif&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#ffffff; --panel:#fdeef1; --panel-2:#f9dbe3; --ink:#2b1d24; --muted:#7b6a72;
+  --line:#ecdfe3; --rose:#b8486b; --rose-d:#9c3757; --field:#fffafb; --err:#b3261e;
+  --ok:#2e7d32; --ok-bg:#e8f5e9; --warn:#c67c00; --warn-bg:#fff8e1;
+  color-scheme:light;
+  box-sizing:border-box;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#1a1216; --panel:#2a1a21; --panel-2:#3a2330; --ink:#f7eaee; --muted:#b9a3ab;
+    --line:#3b2a32; --rose:#e27b9b; --rose-d:#ee93ae; --field:#21161b; --err:#ff8a80;
+    --ok:#81c784; --ok-bg:#1b2e1e; --warn:#ffd54f; --warn-bg:#2d2616; color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#1a1216; --panel:#2a1a21; --panel-2:#3a2330; --ink:#f7eaee; --muted:#b9a3ab;
+  --line:#3b2a32; --rose:#e27b9b; --rose-d:#ee93ae; --field:#21161b; --err:#ff8a80;
+  --ok:#81c784; --ok-bg:#1b2e1e; --warn:#ffd54f; --warn-bg:#2d2616; color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{
+  margin:0; background:var(--bg); color:var(--ink);
+  font-family:"Figtree",system-ui,-apple-system,"Segoe UI",sans-serif;
+  font-size:16px; line-height:1.5; -webkit-font-smoothing:antialiased;
+}
+.header{
+  display:flex; justify-content:space-between; align-items:center;
+  padding:20px clamp(20px,5vw,60px); border-bottom:1px solid var(--line);
+}
+.brand{
+  display:flex; align-items:center; gap:10px;
+  font-family:"Young Serif",Georgia,serif; font-size:24px; text-decoration:none; color:var(--ink);
+}
+.brand svg{width:32px; height:32px; fill:var(--rose)}
+.badge-tag{
+  background:var(--panel); color:var(--rose-d); padding:4px 12px;
+  border-radius:20px; font-size:13px; font-weight:600;
+}
+main{
+  max-width:560px; margin:0 auto; padding:32px 20px 60px;
+}
+h1{
+  font-family:"Young Serif",Georgia,serif; font-size:clamp(28px,4vw,36px);
+  line-height:1.15; margin:0 0 12px;
+}
+.sub{color:var(--muted); margin:0 0 28px; font-size:16px}
+.card{
+  background:var(--field); border:1px solid var(--line); border-radius:18px;
+  padding:24px; margin-bottom:24px; box-shadow:0 4px 20px rgba(0,0,0,0.03);
+}
+.form-group{margin-bottom:18px}
+label{display:block; font-size:14px; font-weight:600; margin-bottom:8px}
+input[type=text]{
+  width:100%; height:50px; padding:0 16px; border:1px solid var(--line);
+  border-radius:12px; background:var(--bg); color:var(--ink);
+  font:600 17px/1 monospace; text-transform:uppercase; letter-spacing:1px;
+}
+input[type=text]:focus{
+  outline:none; border-color:var(--rose);
+  box-shadow:0 0 0 4px color-mix(in srgb,var(--rose) 18%,transparent);
+}
+.btn{
+  display:inline-flex; align-items:center; justify-content:center; gap:10px;
+  width:100%; height:48px; border-radius:12px; border:0;
+  font:600 16px/1 "Figtree",system-ui,sans-serif; cursor:pointer;
+  transition:all .2s ease; text-decoration:none;
+}
+.btn-primary{background:var(--rose); color:#fff}
+.btn-primary:hover{background:var(--rose-d)}
+.btn-secondary{background:var(--panel); color:var(--ink); border:1px solid var(--line)}
+.btn-secondary:hover{background:var(--panel-2)}
+.btn-call{background:#007aff; color:#fff}
+.btn-call:hover{background:#005bb5}
+.btn-whatsapp{background:#25d366; color:#fff}
+.btn-whatsapp:hover{background:#1ebe57}
+.status-banner{
+  padding:14px 18px; border-radius:12px; margin-bottom:20px; font-weight:600; display:flex; align-items:center; gap:10px;
+}
+.status-lost{background:#fee2e2; color:#991b1b; border:1px solid #fecaca}
+.status-normal{background:var(--panel); color:var(--rose-d); border:1px solid var(--line)}
+.lost-msg{
+  background:var(--bg); border:1px solid var(--line); border-left:4px solid var(--rose);
+  padding:14px 16px; border-radius:8px; margin:16px 0; font-size:15px; font-style:italic;
+}
+.consent-box{
+  background:var(--panel); border:1px solid var(--panel-2); border-radius:14px;
+  padding:18px; margin:18px 0;
+}
+.consent-box h3{margin:0 0 6px; font-size:16px}
+.consent-box p{margin:0 0 14px; font-size:14px; color:var(--muted)}
+.consent-actions{display:flex; gap:10px}
+.consent-actions button{flex:1; height:42px; font-size:14px}
+.profile-meta{
+  display:grid; grid-template-columns:1fr 1fr; gap:12px; margin:16px 0;
+}
+.meta-item{
+  background:var(--bg); padding:10px 14px; border-radius:10px; border:1px solid var(--line);
+}
+.meta-label{font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:.5px}
+.meta-val{font-size:15px; font-weight:600; margin-top:2px}
+.alert-note{
+  font-size:13px; color:var(--muted); text-align:center; margin-top:14px;
+}
+.error-box{
+  background:#fee2e2; color:#991b1b; border:1px solid #fecaca;
+  padding:14px 16px; border-radius:12px; margin-bottom:18px; font-size:14px;
+}
+.spinner{
+  display:inline-block; width:18px; height:18px; border:2px solid rgba(255,255,255,.4);
+  border-top-color:#fff; border-radius:50%; animation:spin .7s linear infinite;
+}
+@keyframes spin{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+
+<header class="header">
+  <a href="/found" class="brand">
+    <svg viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+    Furrever
+  </a>
+  <span class="badge-tag">Pet Recovery</span>
+</header>
+
+<main>
+  <!-- Step 1: Serial Input View -->
+  <section id="lookup-section">
+    <h1>Found a lost pet?</h1>
+    <p class="sub">Every Furrever tag has a unique printed serial code. Enter the code below to see the pet's verified profile and contact their owner immediately.</p>
+
+    <div id="lookup-error" class="error-box" style="display:none"></div>
+
+    <div class="card">
+      <form id="lookup-form">
+        <div class="form-group">
+          <label for="serial-input">Printed Tag Serial Code</label>
+          <input type="text" id="serial-input" placeholder="e.g. FUR-8K2M4P9XX" required autofocus autocomplete="off" spellcheck="false" maxlength="20">
+        </div>
+        <button type="submit" id="lookup-btn" class="btn btn-primary">
+          <span class="btn-text">Look Up Pet Profile</span>
+          <span class="spinner" style="display:none"></span>
+        </button>
+      </form>
+    </div>
+  </section>
+
+  <!-- Step 2: Location Consent Banner (Shown during resolution) -->
+  <section id="consent-section" style="display:none">
+    <div class="consent-box">
+      <h3>📍 Share Approximate Location?</h3>
+      <p>Help the owner know what area their pet was found in. We only record a coarse city or neighbourhood area (minimum 5 km radius) and <strong>never</strong> store exact GPS coordinates or street addresses.</p>
+      <div class="consent-actions">
+        <button type="button" id="btn-share-loc" class="btn btn-primary">Share Area</button>
+        <button type="button" id="btn-skip-loc" class="btn btn-secondary">Don't Share</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Step 3: Profile Display View -->
+  <section id="profile-section" style="display:none">
+    <div id="status-badge" class="status-banner"></div>
+
+    <div class="card">
+      <h2 id="pet-name" style="font-family:'Young Serif',serif; font-size:32px; margin:0 0 6px;"></h2>
+      <div id="pet-species-breed" style="color:var(--muted); font-size:16px; margin-bottom:14px;"></div>
+
+      <div id="lost-message-box" class="lost-msg" style="display:none"></div>
+
+      <!-- Action Buttons -->
+      <div style="display:grid; gap:12px; margin:24px 0 16px;">
+        <a id="btn-call" href="#" class="btn btn-call" style="display:none">
+          📞 Call Owner Now (<span id="phone-display"></span>)
+        </a>
+        <a id="btn-wa" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-whatsapp" style="display:none">
+          💬 Message Owner on WhatsApp
+        </a>
+      </div>
+
+      <p id="contact-note" style="font-size:13px; color:var(--muted); text-align:center; margin:0 0 16px;">
+        Owner verified contact links are provided directly for immediate pet reunion.
+      </p>
+
+      <!-- Pet Public Details -->
+      <h3 style="font-size:16px; margin:20px 0 10px; border-top:1px solid var(--line); padding-top:16px;">Pet Information</h3>
+      <div id="details-grid" class="profile-meta"></div>
+    </div>
+
+    <div id="scan-ack-box" class="card" style="background:var(--ok-bg); border-color:var(--ok); text-align:center; padding:16px;">
+      <span style="color:var(--ok); font-weight:600;">✓ Scan Recorded</span>
+      <p style="margin:4px 0 0; font-size:13px; color:var(--ink);">Your scan has been recorded. Furever has recorded this scan for the pet's owner.</p>
+    </div>
+
+    <div style="text-align:center; margin-top:20px;">
+      <button type="button" id="btn-search-another" class="btn btn-secondary" style="max-width:240px; margin:0 auto;">Look Up Another Tag</button>
+    </div>
+  </section>
+</main>
+
+<script>
+var API_BASE = (window.location.protocol === "file:" || window.location.port !== "8000")
+  ? "http://localhost:8000/api/v1"
+  : "/api/v1";
+
+var currentSerial = "";
+var currentScanId = null;
+var resolvedProfile = null;
+
+var lookupSection = document.getElementById("lookup-section");
+var consentSection = document.getElementById("consent-section");
+var profileSection = document.getElementById("profile-section");
+var serialInput = document.getElementById("serial-input");
+var lookupForm = document.getElementById("lookup-form");
+var lookupBtn = document.getElementById("lookup-btn");
+var lookupError = document.getElementById("lookup-error");
+
+// Auto-populate serial from URL query param if present (?serial=FUR-8K2M4P9XX)
+var urlParams = new URLSearchParams(window.location.search);
+var initialSerial = urlParams.get("serial") || urlParams.get("tag");
+if (initialSerial) {
+  serialInput.value = initialSerial.trim().toUpperCase();
+}
+
+function showError(msg) {
+  lookupError.textContent = msg;
+  lookupError.style.display = "block";
+}
+
+function clearError() {
+  lookupError.style.display = "none";
+}
+
+function setLoading(isLoading) {
+  lookupBtn.disabled = isLoading;
+  lookupBtn.querySelector(".btn-text").style.display = isLoading ? "none" : "inline";
+  lookupBtn.querySelector(".spinner").style.display = isLoading ? "inline-block" : "none";
+}
+
+lookupForm.addEventListener("submit", async function(e) {
+  e.preventDefault();
+  clearError();
+  var serial = serialInput.value.trim().toUpperCase();
+  if (!serial) {
+    showError("Please enter a valid tag serial code.");
+    return;
+  }
+
+  setLoading(true);
+  currentSerial = serial;
+
+  try {
+    var res = await fetch(API_BASE + "/finder/" + encodeURIComponent(serial) + "/resolve", {
+      method: "POST"
+    });
+    var data = await res.json().catch(function() { return {}; });
+
+    if (res.ok && data.valid) {
+      resolvedProfile = data;
+      currentScanId = data.scan_id || null;
+      // Show location consent banner before or alongside profile display
+      lookupSection.style.display = "none";
+      consentSection.style.display = "block";
+      displayProfile(data);
+    } else if (res.status === 404 || (data && !data.valid)) {
+      showError("Tag serial not found or not currently active. Please verify the code printed on the physical tag.");
+    } else if (res.status === 429) {
+      showError("Too many search requests. Please wait a few moments and try again.");
+    } else {
+      showError(data.detail || "Unable to resolve tag. Please try again later.");
+    }
+  } catch (err) {
+    showError("Network error: Could not reach Furever recovery server. Please check your connection.");
+  } finally {
+    setLoading(false);
+  }
+});
+
+async function submitScanRecord(consentStatus, coords) {
+  var payload = {
+    scan_id: currentScanId,
+    location_consent: consentStatus,
+    idempotency_key: "scan-" + Date.now() + "-" + Math.random().toString(36).slice(2, 8)
+  };
+
+  if (consentStatus === "granted" && coords) {
+    payload.latitude = coords.latitude;
+    payload.longitude = coords.longitude;
+    payload.accuracy_meters = coords.accuracy;
+  }
+
+  try {
+    await fetch(API_BASE + "/finder/" + encodeURIComponent(currentSerial) + "/scan", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+  } catch (err) {
+    console.warn("Scan recording background request failed:", err);
+  }
+}
+
+document.getElementById("btn-share-loc").addEventListener("click", function() {
+  consentSection.style.display = "none";
+  profileSection.style.display = "block";
+
+  if ("geolocation" in navigator) {
+    navigator.geolocation.getCurrentPosition(
+      function(pos) {
+        submitScanRecord("granted", {
+          latitude: pos.coords.latitude,
+          longitude: pos.coords.longitude,
+          accuracy: pos.coords.accuracy
+        });
+      },
+      function(err) {
+        console.info("Location permission denied or unavailable:", err.message);
+        submitScanRecord("denied", null);
+      },
+      { timeout: 8000, enableHighAccuracy: false }
+    );
+  } else {
+    submitScanRecord("denied", null);
+  }
+});
+
+document.getElementById("btn-skip-loc").addEventListener("click", function() {
+  consentSection.style.display = "none";
+  profileSection.style.display = "block";
+  submitScanRecord("denied", null);
+});
+
+function displayProfile(profile) {
+  profileSection.style.display = "block";
+
+  // Status banner
+  var badge = document.getElementById("status-badge");
+  if (profile.status === "lost") {
+    badge.className = "status-banner status-lost";
+    badge.innerHTML = "⚠️ <strong>LOST PET — PLEASE HELP REUNITE WITH OWNER</strong>";
+  } else {
+    badge.className = "status-banner status-normal";
+    badge.innerHTML = "🐾 <strong>ACTIVE PET TAG — FURREVER SMART RECOVERY</strong>";
+  }
+
+  // Name and species
+  document.getElementById("pet-name").textContent = profile.pet_name || "Pet";
+  var subText = (profile.species || "") + (profile.breed ? " • " + profile.breed : "");
+  document.getElementById("pet-species-breed").textContent = subText;
+
+  // Lost message
+  var msgBox = document.getElementById("lost-message-box");
+  if (profile.lost_message) {
+    msgBox.textContent = '“' + profile.lost_message + '”';
+    msgBox.style.display = "block";
+  } else {
+    msgBox.style.display = "none";
+  }
+
+  // Mandatory Owner Contacts
+  var btnCall = document.getElementById("btn-call");
+  var btnWa = document.getElementById("btn-wa");
+  var phoneDisplay = document.getElementById("phone-display");
+
+  if (profile.primary_phone) {
+    btnCall.href = profile.tel_url || ("tel:" + profile.primary_phone);
+    phoneDisplay.textContent = profile.primary_phone;
+    btnCall.style.display = "inline-flex";
+  } else {
+    btnCall.style.display = "none";
+  }
+
+  if (profile.whatsapp_url) {
+    btnWa.href = profile.whatsapp_url;
+    btnWa.style.display = "inline-flex";
+  } else {
+    btnWa.style.display = "none";
+  }
+
+  var contactNote = document.getElementById("contact-note");
+  if (profile.primary_phone || profile.whatsapp_url) {
+    contactNote.textContent = "Owner verified contact links are provided directly for immediate pet reunion.";
+    contactNote.style.color = "var(--muted)";
+  } else {
+    contactNote.textContent = "Direct phone/WhatsApp contacts are currently withheld awaiting owner renewal. Your scan has been recorded for the pet's owner.";
+    contactNote.style.color = "var(--rose)";
+  }
+
+  // Optional allow-listed public details
+  var grid = document.getElementById("details-grid");
+  grid.innerHTML = "";
+  var details = profile.public_details || {};
+  var keys = Object.keys(details);
+
+  if (keys.length === 0) {
+    grid.innerHTML = '<div style="color:var(--muted); font-size:14px; grid-column:span 2;">No additional public care notes provided.</div>';
+  } else {
+    keys.forEach(function(k) {
+      var item = document.createElement("div");
+      item.className = "meta-item";
+      var label = k.replace(/_/g, " ");
+      item.innerHTML = '<div class="meta-label">' + label + '</div><div class="meta-val">' + details[k] + '</div>';
+      grid.appendChild(item);
+    });
+  }
+}
+
+document.getElementById("btn-search-another").addEventListener("click", function() {
+  profileSection.style.display = "none";
+  consentSection.style.display = "none";
+  lookupSection.style.display = "block";
+  serialInput.value = "";
+  currentScanId = null;
+  resolvedProfile = null;
+  serialInput.focus();
+  clearError();
+});
+</script>
+</body>
+</html>

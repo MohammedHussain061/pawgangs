@@ -1,0 +1,852 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Account Settings · Furrever</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Young+Serif&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#ffffff; --panel:#fdeef1; --panel-2:#f9dbe3; --ink:#2b1d24; --muted:#7b6a72;
+  --line:#ecdfe3; --rose:#b8486b; --rose-d:#9c3757; --field:#fffafb; --err:#b3261e;
+  --ok:#2e7d32; --ok-bg:#e8f5e9; --warn:#c67c00; --warn-bg:#fff8e1;
+  color-scheme:light;
+  box-sizing:border-box;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#1a1216; --panel:#2a1a21; --panel-2:#3a2330; --ink:#f7eaee; --muted:#b9a3ab;
+    --line:#3b2a32; --rose:#e27b9b; --rose-d:#ee93ae; --field:#21161b; --err:#ff8a80;
+    --ok:#81c784; --ok-bg:#1b2e1e; --warn:#ffd54f; --warn-bg:#2d2616; color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#1a1216; --panel:#2a1a21; --panel-2:#3a2330; --ink:#f7eaee; --muted:#b9a3ab;
+  --line:#3b2a32; --rose:#e27b9b; --rose-d:#ee93ae; --field:#21161b; --err:#ff8a80;
+  --ok:#81c784; --ok-bg:#1b2e1e; --warn:#ffd54f; --warn-bg:#2d2616; color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{
+  margin:0; background:var(--bg); color:var(--ink);
+  font-family:"Figtree",system-ui,-apple-system,"Segoe UI",sans-serif;
+  font-size:16px; line-height:1.5; -webkit-font-smoothing:antialiased;
+}
+.navbar{
+  display:flex; justify-content:space-between; align-items:center;
+  padding:16px clamp(16px,4vw,48px); border-bottom:1px solid var(--line);
+  background:var(--bg); position:sticky; top:0; z-index:100;
+}
+.brand{
+  display:flex; align-items:center; gap:10px;
+  font-family:"Young Serif",Georgia,serif; font-size:22px; text-decoration:none; color:var(--ink);
+}
+.brand svg{width:28px; height:28px; fill:var(--rose)}
+.nav-actions{display:flex; align-items:center; gap:12px}
+.user-email{font-size:14px; color:var(--muted); font-weight:500}
+.btn{
+  display:inline-flex; align-items:center; justify-content:center; gap:8px;
+  padding:0 18px; height:42px; border-radius:10px; border:0;
+  font:600 14px/1 "Figtree",system-ui,sans-serif; cursor:pointer;
+  transition:all .15s ease; text-decoration:none;
+}
+.btn-primary{background:var(--rose); color:#fff}
+.btn-primary:hover{background:var(--rose-d)}
+.btn-secondary{background:var(--panel); color:var(--ink); border:1px solid var(--line)}
+.btn-secondary:hover{background:var(--panel-2)}
+.btn-danger{background:#dc2626; color:#fff}
+.btn-danger:hover{background:#b91c1c}
+.btn-outline-danger{background:none; border:1px solid #dc2626; color:#dc2626}
+.btn-outline-danger:hover{background:#fee2e2}
+.btn-sm{height:34px; padding:0 14px; font-size:13px}
+.container{max-width:880px; margin:0 auto; padding:32px 20px 80px}
+.page-header{margin-bottom:32px}
+.page-title{font-family:"Young Serif",Georgia,serif; font-size:clamp(26px,3.5vw,34px); margin:0 0 6px}
+.page-sub{color:var(--muted); margin:0}
+.banner{
+  padding:14px 18px; border-radius:12px; margin-bottom:24px; font-size:14px;
+  display:none; align-items:center; justify-content:space-between; gap:12px;
+}
+.banner.show{display:flex}
+.banner.success{background:var(--ok-bg); color:var(--ok); border:1px solid var(--ok)}
+.banner.error{background:#fee2e2; color:#dc2626; border:1px solid #f87171}
+.banner.warn{background:var(--warn-bg); color:var(--warn); border:1px solid var(--warn)}
+.card{
+  background:var(--field); border:1px solid var(--line); border-radius:16px;
+  padding:24px; margin-bottom:28px; box-shadow:0 2px 12px rgba(0,0,0,.02);
+}
+.card-header{
+  display:flex; justify-content:space-between; align-items:center;
+  border-bottom:1px solid var(--line); padding-bottom:16px; margin-bottom:20px;
+}
+.card-title{font-family:"Young Serif",serif; font-size:20px; margin:0}
+.card-sub{font-size:13px; color:var(--muted); margin-top:2px}
+.info-row{
+  display:flex; justify-content:space-between; align-items:center;
+  padding:12px 0; border-bottom:1px solid var(--line);
+}
+.info-row:last-child{border-bottom:none}
+.info-label{font-size:14px; font-weight:600; color:var(--muted)}
+.info-val{font-size:15px; font-weight:500; display:flex; align-items:center; gap:8px}
+.badge{
+  display:inline-flex; align-items:center; gap:4px;
+  padding:3px 10px; border-radius:20px; font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.5px;
+}
+.badge.ok{background:var(--ok-bg); color:var(--ok)}
+.badge.warn{background:var(--warn-bg); color:var(--warn)}
+.badge.danger{background:#fee2e2; color:#dc2626}
+.badge.info{background:var(--panel); color:var(--rose)}
+.form-group{margin-bottom:16px}
+label{display:block; font-size:13px; font-weight:600; margin-bottom:6px}
+input[type=text],input[type=password],input[type=email],select{
+  width:100%; height:44px; padding:0 14px; border:1px solid var(--line);
+  border-radius:10px; background:var(--bg); color:var(--ink);
+  font:400 15px "Figtree",sans-serif;
+}
+input:focus,select:focus{outline:none; border-color:var(--rose)}
+.pw-wrap{position:relative}
+.pw-wrap input{padding-right:44px}
+.pw-toggle{
+  position:absolute; right:10px; top:50%; transform:translateY(-50%);
+  background:none; border:none; color:var(--muted); cursor:pointer; font-size:13px; font-weight:600; padding:6px;
+}
+.help-text{font-size:12px; color:var(--muted); margin-top:4px}
+.modal{
+  display:none; position:fixed; inset:0; background:rgba(0,0,0,.5);
+  align-items:center; justify-content:center; z-index:200; padding:20px;
+}
+.modal.open{display:flex}
+.modal-content{
+  background:var(--bg); border:1px solid var(--line); border-radius:18px;
+  max-width:480px; width:100%; padding:26px; box-shadow:0 20px 40px rgba(0,0,0,.2);
+}
+.modal-header{
+  display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;
+}
+.modal-header h3{margin:0; font-family:"Young Serif",serif; font-size:20px}
+.close-modal{background:none; border:0; font-size:22px; cursor:pointer; color:var(--muted)}
+.auth-item{
+  display:flex; justify-content:space-between; align-items:center;
+  padding:14px 16px; border:1px solid var(--line); border-radius:12px;
+  background:var(--bg); margin-bottom:12px;
+}
+.auth-item:last-child{margin-bottom:0}
+.auth-name{font-weight:600; font-size:15px; display:flex; align-items:center; gap:8px}
+.switch{
+  position:relative; display:inline-block; width:44px; height:24px;
+}
+.switch input{opacity:0; width:0; height:0}
+.slider{
+  position:absolute; cursor:pointer; inset:0; background-color:var(--line);
+  transition:.3s; border-radius:24px;
+}
+.slider:before{
+  position:absolute; content:""; height:18px; width:18px; left:3px; bottom:3px;
+  background-color:white; transition:.3s; border-radius:50%;
+}
+input:checked + .slider{background-color:var(--ok)}
+input:checked + .slider:before{transform:translateX(20px)}
+</style>
+</head>
+<body>
+
+<header class="navbar">
+  <a href="/dashboard.html" class="brand">
+    <svg viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+    Furrever
+  </a>
+  <div class="nav-actions">
+    <a href="/dashboard.html" class="btn btn-secondary btn-sm">← Back to Dashboard</a>
+    <button type="button" id="signout-btn" class="btn btn-secondary btn-sm">Sign Out</button>
+  </div>
+</header>
+
+<main class="container">
+  <div class="page-header">
+    <h1 class="page-title">Owner Account Settings</h1>
+    <p class="page-sub">Manage your owner profile, authentication security, verified recovery phone, and active sessions.</p>
+  </div>
+
+  <div id="status-banner" class="banner">
+    <span id="banner-text"></span>
+    <button type="button" onclick="hideBanner()" style="background:none;border:none;cursor:pointer;font-size:16px;">&times;</button>
+  </div>
+
+  <!-- Section 1: Personal Information -->
+  <section class="card">
+    <div class="card-header">
+      <div>
+        <h2 class="card-title">Personal Information</h2>
+        <div class="card-sub">Your primary owner credentials on Furrever.</div>
+      </div>
+    </div>
+    <div class="info-row">
+      <span class="info-label">Account Name</span>
+      <span id="disp-name" class="info-val">Loading…</span>
+    </div>
+    <div class="info-row">
+      <span class="info-label">Registered Email</span>
+      <span class="info-val">
+        <span id="disp-email">Loading…</span>
+        <span id="disp-email-badge" class="badge"></span>
+      </span>
+    </div>
+    <div class="info-row">
+      <span class="info-label">Account Created</span>
+      <span id="disp-created" class="info-val">—</span>
+    </div>
+    <div class="info-row">
+      <span class="info-label">Account Status</span>
+      <span id="disp-status" class="info-val">—</span>
+    </div>
+    <p class="help-text" style="margin-top:14px;">
+      🔒 <em>Email address is cryptographically bound to your account and cannot be updated directly without formal re-verification.</em>
+    </p>
+  </section>
+
+  <!-- Section 2: Security & Authentication -->
+  <section class="card">
+    <div class="card-header">
+      <div>
+        <h2 class="card-title">Security & Sign-In Methods</h2>
+        <div class="card-sub">Control how you access your account and update your credentials.</div>
+      </div>
+    </div>
+
+    <!-- Active Sign-in Methods -->
+    <div style="margin-bottom:24px;">
+      <label style="margin-bottom:10px;">Connected Authentication Providers</label>
+      
+      <!-- Password Status -->
+      <div class="auth-item">
+        <div class="auth-name">
+          <span>🔑 Email & Password</span>
+          <span id="badge-password" class="badge">Checking…</span>
+        </div>
+        <div id="password-action-area"></div>
+      </div>
+
+      <!-- Google OAuth Status -->
+      <div class="auth-item">
+        <div class="auth-name">
+          <span>🌐 Google Sign-In</span>
+          <span id="badge-google" class="badge">Not Connected</span>
+        </div>
+        <div id="google-action-area">
+          <button type="button" id="btn-link-google" class="btn btn-secondary btn-sm" onclick="linkGoogle()">Connect Google</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Password Change Form (Shown only if account has a password) -->
+    <div id="password-change-container" style="border-top:1px solid var(--line); padding-top:20px; display:none;">
+      <h3 style="font-family:'Young Serif',serif; font-size:18px; margin:0 0 14px;">Change Password</h3>
+      <form id="change-password-form">
+        <div class="form-group">
+          <label for="cur-pw">Current Password *</label>
+          <div class="pw-wrap">
+            <input type="password" id="cur-pw" required autocomplete="current-password" placeholder="Enter current password">
+            <button type="button" class="pw-toggle" onclick="togglePw('cur-pw')">Show</button>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="new-pw">New Password * (minimum 12 characters)</label>
+          <div class="pw-wrap">
+            <input type="password" id="new-pw" required minlength="12" autocomplete="new-password" placeholder="Enter new strong password">
+            <button type="button" class="pw-toggle" onclick="togglePw('new-pw')">Show</button>
+          </div>
+          <div class="help-text">Must be at least 12 characters and not easily guessable. Changing your password automatically revokes all other active sessions.</div>
+        </div>
+        <div class="form-group">
+          <label for="conf-pw">Confirm New Password *</label>
+          <div class="pw-wrap">
+            <input type="password" id="conf-pw" required minlength="12" autocomplete="new-password" placeholder="Repeat new password">
+            <button type="button" class="pw-toggle" onclick="togglePw('conf-pw')">Show</button>
+          </div>
+        </div>
+        <button type="submit" id="btn-save-pw" class="btn btn-primary btn-sm">Update Password</button>
+      </form>
+    </div>
+
+    <!-- OAuth-Only Notice (Shown if account has no password) -->
+    <div id="oauth-only-notice" style="border-top:1px solid var(--line); padding-top:16px; display:none;">
+      <div style="background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px 18px;">
+        <strong>🛡️ Managed via Google Sign-In:</strong>
+        <p style="margin:4px 0 0; font-size:13px; color:var(--muted);">
+          Your account was registered via Google OpenID Connect. Password recovery and credential security are securely managed by your Google Identity provider.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 3: Recovery Contacts -->
+  <section class="card">
+    <div class="card-header">
+      <div>
+        <h2 class="card-title">Recovery Contacts & Finder Disclosure</h2>
+        <div class="card-sub">Finder contact channel used when your pet's smart tag is scanned.</div>
+      </div>
+    </div>
+
+    <div class="info-row">
+      <span class="info-label">Primary Recovery Phone</span>
+      <span class="info-val">
+        <span id="disp-phone">No phone verified</span>
+        <span id="disp-phone-badge" class="badge"></span>
+      </span>
+    </div>
+
+    <div class="info-row">
+      <span class="info-label">WhatsApp Contact Link</span>
+      <span class="info-val">
+        <label class="switch">
+          <input type="checkbox" id="whatsapp-toggle" onchange="toggleWhatsApp(this.checked)">
+          <span class="slider"></span>
+        </label>
+        <span id="whatsapp-status-label" style="font-size:13px; color:var(--muted);">Enabled</span>
+      </span>
+    </div>
+
+    <div class="info-row" style="align-items:flex-start;">
+      <span class="info-label" style="padding-top:4px;">Public Disclosure Consent</span>
+      <div style="text-align:right;">
+        <span id="disp-consent-badge" class="badge"></span>
+        <div id="consent-action-area" style="margin-top:6px;"></div>
+      </div>
+    </div>
+
+    <div style="margin-top:20px; display:flex; gap:12px; flex-wrap:wrap;">
+      <button type="button" class="btn btn-secondary btn-sm" onclick="openPhoneModal()">📞 Change / Verify Phone</button>
+      <button type="button" id="btn-renew-consent" class="btn btn-secondary btn-sm" style="display:none;" onclick="acknowledgeConsent()">✍️ Acknowledge Disclosure Consent</button>
+    </div>
+    <p class="help-text" style="margin-top:12px;">
+      ⚠️ <em>Updating your verified recovery phone immediately invalidates public disclosure consent. You must explicitly re-confirm disclosure before finders can view your contact link.</em>
+    </p>
+  </section>
+
+  <!-- Section 3B: Urgent Scan Alerts (SMS & WhatsApp Outbox Delivery) -->
+  <section class="card">
+    <div class="card-header">
+      <div>
+        <h2 class="card-title">Urgent Scan Alerts</h2>
+        <div class="card-sub">Choose which channels should receive immediate automated alerts when someone scans your pet's tag.</div>
+      </div>
+    </div>
+
+    <div class="info-row">
+      <div>
+        <div style="font-weight:600; font-size:15px;">SMS Alerts</div>
+        <div class="card-sub">Receive instant SMS text alert upon tag scan (requires verified phone).</div>
+      </div>
+      <span class="info-val">
+        <label class="switch">
+          <input type="checkbox" id="sms-alerts-toggle" onchange="toggleSMSAlerts(this.checked)">
+          <span class="slider"></span>
+        </label>
+        <span id="sms-alerts-status-label" style="font-size:13px; color:var(--muted);">Disabled</span>
+      </span>
+    </div>
+
+    <div class="info-row">
+      <div>
+        <div style="font-weight:600; font-size:15px;">WhatsApp Alerts</div>
+        <div class="card-sub">Receive instant WhatsApp alert upon tag scan (requires verified phone & WhatsApp enabled).</div>
+      </div>
+      <span class="info-val">
+        <label class="switch">
+          <input type="checkbox" id="whatsapp-alerts-toggle" onchange="toggleWhatsAppAlerts(this.checked)">
+          <span class="slider"></span>
+        </label>
+        <span id="whatsapp-alerts-status-label" style="font-size:13px; color:var(--muted);">Disabled</span>
+      </span>
+    </div>
+
+    <p class="help-text" style="margin-top:12px;">
+      ℹ️ <em>In-dashboard and registered email alerts are always delivered for every scan. Automated SMS and WhatsApp alerts require explicit owner opt-in and a verified recovery phone.</em>
+    </p>
+  </section>
+
+  <!-- Section 4: Session Management -->
+  <section class="card">
+    <div class="card-header">
+      <div>
+        <h2 class="card-title">Active Sessions & Sign Out</h2>
+        <div class="card-sub">Manage active devices logged into your account.</div>
+      </div>
+    </div>
+
+    <div class="info-row">
+      <div>
+        <div style="font-weight:600; font-size:15px;">Current Device</div>
+        <div class="card-sub">This browser session (Active now)</div>
+      </div>
+      <span class="badge ok">Online</span>
+    </div>
+
+    <div style="margin-top:20px; padding-top:16px; border-top:1px solid var(--line); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+      <div>
+        <div style="font-weight:600; font-size:14px; color:#dc2626;">Sign Out Everywhere</div>
+        <div class="help-text">Immediately invalidates all refresh tokens and sessions on all computers, tablets, and phones.</div>
+      </div>
+      <button type="button" class="btn btn-outline-danger btn-sm" onclick="confirmLogoutAll()">Sign Out of All Devices</button>
+    </div>
+  </section>
+</main>
+
+<!-- Phone Verification Modal -->
+<div id="phone-modal" class="modal">
+  <div class="modal-content">
+    <div class="modal-header">
+      <h3 id="phone-modal-title">Verify Recovery Phone</h3>
+      <button type="button" class="close-modal" onclick="closePhoneModal()">&times;</button>
+    </div>
+
+    <!-- Step 1: Input Phone -->
+    <div id="phone-step-1">
+      <form id="phone-challenge-form" onsubmit="submitPhoneChallenge(event)">
+        <div class="form-group">
+          <label for="phone-input">Phone Number (E.164 with Country Code) *</label>
+          <input type="text" id="phone-input" required placeholder="+919876543210 or +15551234567">
+          <div class="help-text">Include the international plus (+) sign and country code.</div>
+        </div>
+        <div class="form-group">
+          <label class="checkbox-label" style="display:flex; align-items:center; gap:8px; font-weight:400; cursor:pointer;">
+            <input type="checkbox" id="phone-modal-whatsapp" checked>
+            <span>This number is registered on WhatsApp</span>
+          </label>
+        </div>
+        <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:20px;">
+          <button type="button" class="btn btn-secondary" onclick="closePhoneModal()">Cancel</button>
+          <button type="submit" id="btn-send-otp" class="btn btn-primary">Send OTP Code</button>
+        </div>
+      </form>
+    </div>
+
+    <!-- Step 2: Input OTP -->
+    <div id="phone-step-2" style="display:none;">
+      <form id="phone-verify-form" onsubmit="submitPhoneVerify(event)">
+        <div style="margin-bottom:14px; font-size:14px;">
+          Enter the 6-digit code sent to <strong id="otp-masked-phone"></strong>:
+        </div>
+        <div class="form-group">
+          <label for="otp-input">6-Digit Verification OTP *</label>
+          <input type="text" id="otp-input" required maxlength="6" pattern="[0-9]{6}" placeholder="123456" style="text-align:center; font-size:20px; letter-spacing:4px; font-weight:700;">
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-top:20px;">
+          <button type="button" id="btn-resend-otp" class="btn btn-secondary btn-sm" onclick="resendOtp()">Resend OTP</button>
+          <div style="display:flex; gap:10px;">
+            <button type="button" class="btn btn-secondary" onclick="closePhoneModal()">Cancel</button>
+            <button type="submit" id="btn-confirm-otp" class="btn btn-primary">Verify & Save</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- Confirm Logout All Modal -->
+<div id="logout-all-modal" class="modal">
+  <div class="modal-content">
+    <div class="modal-header">
+      <h3 style="color:#dc2626;">Sign Out of All Devices?</h3>
+      <button type="button" class="close-modal" onclick="closeLogoutModal()">&times;</button>
+    </div>
+    <p style="margin:0 0 16px; font-size:14px; color:var(--muted);">
+      This action will revoke all active browser sessions and refresh tokens on every device where you are currently signed in. You will need to sign in again with your credentials.
+    </p>
+    <div style="display:flex; justify-content:flex-end; gap:10px;">
+      <button type="button" class="btn btn-secondary" onclick="closeLogoutModal()">Cancel</button>
+      <button type="button" id="btn-exec-logout-all" class="btn btn-danger" onclick="executeLogoutAll()">Yes, Sign Out Everywhere</button>
+    </div>
+  </div>
+</div>
+
+<script>
+let currentUser = null;
+let currentChallengeId = null;
+
+function showBanner(text, type='success') {
+  const b = document.getElementById('status-banner');
+  const t = document.getElementById('banner-text');
+  b.className = `banner show ${type}`;
+  t.textContent = text;
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function hideBanner() {
+  document.getElementById('status-banner').className = 'banner';
+}
+
+function togglePw(id) {
+  const el = document.getElementById(id);
+  el.type = el.type === 'password' ? 'text' : 'password';
+}
+
+async function loadAccount() {
+  try {
+    const res = await fetch('/api/v1/auth/me');
+    if (res.status === 401) {
+      window.location.href = '/login.html';
+      return;
+    }
+    if (!res.ok) throw new Error('Failed to load user status');
+    currentUser = await res.json();
+    renderAccount(currentUser);
+  } catch (err) {
+    showBanner(err.message, 'error');
+  }
+}
+
+function renderAccount(user) {
+  // Personal Info
+  const emailPrefix = user.email.split('@')[0];
+  document.getElementById('disp-name').textContent = emailPrefix.charAt(0).toUpperCase() + emailPrefix.slice(1);
+  document.getElementById('disp-email').textContent = user.email;
+  
+  const emailBadge = document.getElementById('disp-email-badge');
+  if (user.email_verified_at) {
+    emailBadge.className = 'badge ok';
+    emailBadge.textContent = 'Verified';
+  } else {
+    emailBadge.className = 'badge warn';
+    emailBadge.textContent = 'Pending';
+  }
+
+  document.getElementById('disp-status').textContent = (user.status || 'Active').toUpperCase();
+  if (user.created_at) {
+    const d = new Date(user.created_at);
+    document.getElementById('disp-created').textContent = d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+  }
+
+  // Security & Auth
+  const pwBadge = document.getElementById('badge-password');
+  const pwContainer = document.getElementById('password-change-container');
+  const oauthNotice = document.getElementById('oauth-only-notice');
+
+  if (user.has_password) {
+    pwBadge.className = 'badge ok';
+    pwBadge.textContent = 'Configured';
+    pwContainer.style.display = 'block';
+    oauthNotice.style.display = 'none';
+  } else {
+    pwBadge.className = 'badge warn';
+    pwBadge.textContent = 'Not Set (OAuth Only)';
+    pwContainer.style.display = 'none';
+    oauthNotice.style.display = 'block';
+  }
+
+  // Google OAuth
+  const googleBadge = document.getElementById('badge-google');
+  const googleArea = document.getElementById('google-action-area');
+  const isGoogleLinked = (user.linked_providers || []).includes('google');
+
+  if (isGoogleLinked) {
+    googleBadge.className = 'badge ok';
+    googleBadge.textContent = 'Connected';
+    const canUnlink = user.has_password || (user.linked_providers && user.linked_providers.length > 1);
+    if (canUnlink) {
+      googleArea.innerHTML = `<button type="button" id="btn-unlink-google" class="btn btn-outline-danger btn-sm" onclick="unlinkProvider('google')">Unlink Google</button>`;
+    } else {
+      googleArea.innerHTML = `<button type="button" id="btn-unlink-google" class="btn btn-outline-danger btn-sm" disabled title="Cannot unlink your only sign-in method">Unlink Google</button>`;
+    }
+  } else {
+    googleBadge.className = 'badge';
+    googleBadge.textContent = 'Not Linked';
+    googleArea.innerHTML = `<button type="button" id="btn-link-google" class="btn btn-secondary btn-sm" onclick="linkGoogle()">Connect Google</button>`;
+  }
+
+  // Recovery Contacts
+  const phoneDisp = document.getElementById('disp-phone');
+  const phoneBadge = document.getElementById('disp-phone-badge');
+  if (user.phone_number && user.phone_verified_at) {
+    phoneDisp.textContent = user.phone_number;
+    phoneBadge.className = 'badge ok';
+    phoneBadge.textContent = 'Verified';
+  } else {
+    phoneDisp.textContent = 'No phone verified';
+    phoneBadge.className = 'badge warn';
+    phoneBadge.textContent = 'Unverified';
+  }
+
+  document.getElementById('whatsapp-toggle').checked = !!user.is_whatsapp_enabled;
+  document.getElementById('whatsapp-status-label').textContent = user.is_whatsapp_enabled ? 'Enabled' : 'Disabled';
+
+  // Urgent Scan Alerts
+  document.getElementById('sms-alerts-toggle').checked = !!user.sms_alerts_enabled;
+  document.getElementById('sms-alerts-status-label').textContent = user.sms_alerts_enabled ? 'Enabled' : 'Disabled';
+  document.getElementById('whatsapp-alerts-toggle').checked = !!user.whatsapp_alerts_enabled;
+  document.getElementById('whatsapp-alerts-status-label').textContent = user.whatsapp_alerts_enabled ? 'Enabled' : 'Disabled';
+
+  // Consent
+  const consentBadge = document.getElementById('disp-consent-badge');
+  const renewBtn = document.getElementById('btn-renew-consent');
+  if (user.public_disclosure_acknowledged_at) {
+    consentBadge.className = 'badge ok';
+    consentBadge.textContent = 'Acknowledged';
+    renewBtn.style.display = 'none';
+  } else {
+    consentBadge.className = 'badge warn';
+    consentBadge.textContent = 'Pending Consent';
+    if (user.phone_verified_at) {
+      renewBtn.style.display = 'inline-flex';
+    } else {
+      renewBtn.style.display = 'none';
+    }
+  }
+}
+
+// WhatsApp Toggle
+async function toggleWhatsApp(enabled) {
+  try {
+    const res = await fetch('/api/v1/auth/me', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ is_whatsapp_enabled: enabled })
+    });
+    if (!res.ok) throw new Error('Failed to update WhatsApp setting');
+    currentUser = await res.json();
+    document.getElementById('whatsapp-status-label').textContent = enabled ? 'Enabled' : 'Disabled';
+    showBanner(`WhatsApp notifications ${enabled ? 'enabled' : 'disabled'}.`);
+  } catch (err) {
+    showBanner(err.message, 'error');
+    document.getElementById('whatsapp-toggle').checked = !enabled;
+  }
+}
+
+// Urgent Alert Toggles
+async function toggleSMSAlerts(enabled) {
+  try {
+    const res = await fetch('/api/v1/auth/me', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sms_alerts_enabled: enabled })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'Failed to update SMS alert preference');
+    currentUser = data;
+    document.getElementById('sms-alerts-status-label').textContent = enabled ? 'Enabled' : 'Disabled';
+    showBanner(`SMS scan alerts ${enabled ? 'enabled' : 'disabled'}.`);
+  } catch (err) {
+    showBanner(err.message, 'error');
+    document.getElementById('sms-alerts-toggle').checked = !enabled;
+  }
+}
+
+async function toggleWhatsAppAlerts(enabled) {
+  try {
+    const res = await fetch('/api/v1/auth/me', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ whatsapp_alerts_enabled: enabled })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'Failed to update WhatsApp alert preference');
+    currentUser = data;
+    document.getElementById('whatsapp-alerts-status-label').textContent = enabled ? 'Enabled' : 'Disabled';
+    showBanner(`WhatsApp scan alerts ${enabled ? 'enabled' : 'disabled'}.`);
+  } catch (err) {
+    showBanner(err.message, 'error');
+    document.getElementById('whatsapp-alerts-toggle').checked = !enabled;
+  }
+}
+
+// Change Password
+document.getElementById('change-password-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const cur = document.getElementById('cur-pw').value;
+  const newPw = document.getElementById('new-pw').value;
+  const conf = document.getElementById('conf-pw').value;
+
+  if (newPw !== conf) {
+    showBanner('New passwords do not match.', 'error');
+    return;
+  }
+
+  const btn = document.getElementById('btn-save-pw');
+  btn.disabled = true;
+  btn.textContent = 'Updating…';
+
+  try {
+    const res = await fetch('/api/v1/auth/password/change', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        current_password: cur,
+        new_password: newPw,
+        confirm_password: conf
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'Password update failed');
+    showBanner(data.message || 'Password updated successfully.', 'success');
+    document.getElementById('change-password-form').reset();
+  } catch (err) {
+    showBanner(err.message, 'error');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Update Password';
+  }
+});
+
+// Link Google
+function linkGoogle() {
+  window.location.href = `/api/v1/auth/oauth/google/authorize?redirect_url=${encodeURIComponent('/settings.html')}`;
+}
+
+// Unlink Provider
+async function unlinkProvider(provider) {
+  if (!confirm(`Are you sure you want to unlink your ${provider} account?`)) return;
+
+  try {
+    const res = await fetch(`/api/v1/auth/oauth/${provider}`, { method: 'DELETE' });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || `Failed to unlink ${provider}`);
+    showBanner(data.message, 'success');
+    await loadAccount();
+  } catch (err) {
+    showBanner(err.message, 'error');
+  }
+}
+
+// Acknowledge Consent
+async function acknowledgeConsent() {
+  try {
+    const res = await fetch('/api/v1/auth/phone/acknowledge-disclosure', { method: 'POST' });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'Failed to acknowledge consent');
+    showBanner('Public recovery contact disclosure acknowledged successfully.');
+    await loadAccount();
+  } catch (err) {
+    showBanner(err.message, 'error');
+  }
+}
+
+// Phone Verification Modal
+function openPhoneModal() {
+  currentChallengeId = null;
+  document.getElementById('phone-step-1').style.display = 'block';
+  document.getElementById('phone-step-2').style.display = 'none';
+  document.getElementById('phone-input').value = currentUser?.phone_number || '';
+  document.getElementById('phone-modal').classList.add('open');
+}
+
+function closePhoneModal() {
+  document.getElementById('phone-modal').classList.remove('open');
+}
+
+async function submitPhoneChallenge(e) {
+  e.preventDefault();
+  const phone = document.getElementById('phone-input').value.trim();
+  const wa = document.getElementById('phone-modal-whatsapp').checked;
+
+  const btn = document.getElementById('btn-send-otp');
+  btn.disabled = true;
+  btn.textContent = 'Sending…';
+
+  try {
+    const res = await fetch('/api/v1/auth/phone/challenge', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ phone_number: phone, is_whatsapp_enabled: wa })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'Failed to send verification code');
+    currentChallengeId = data.challenge_id;
+    document.getElementById('otp-masked-phone').textContent = data.masked_phone;
+    document.getElementById('phone-step-1').style.display = 'none';
+    document.getElementById('phone-step-2').style.display = 'block';
+  } catch (err) {
+    showBanner(err.message, 'error');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Send OTP Code';
+  }
+}
+
+async function submitPhoneVerify(e) {
+  e.preventDefault();
+  const otp = document.getElementById('otp-input').value.trim();
+
+  const btn = document.getElementById('btn-confirm-otp');
+  btn.disabled = true;
+  btn.textContent = 'Verifying…';
+
+  try {
+    const res = await fetch('/api/v1/auth/phone/verify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ challenge_id: currentChallengeId, otp_code: otp })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'Verification failed');
+    closePhoneModal();
+    showBanner('Phone number verified successfully! Please acknowledge disclosure consent to make it active on your tags.');
+    await loadAccount();
+  } catch (err) {
+    showBanner(err.message, 'error');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Verify & Save';
+  }
+}
+
+async function resendOtp() {
+  if (!currentChallengeId) return;
+  const btn = document.getElementById('btn-resend-otp');
+  btn.disabled = true;
+  try {
+    const res = await fetch('/api/v1/auth/phone/resend', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ challenge_id: currentChallengeId })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'Failed to resend code');
+    showBanner('A fresh verification code has been dispatched.');
+  } catch (err) {
+    showBanner(err.message, 'error');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// Session Management: Logout Everywhere
+function confirmLogoutAll() {
+  document.getElementById('logout-all-modal').classList.add('open');
+}
+
+function closeLogoutModal() {
+  document.getElementById('logout-all-modal').classList.remove('open');
+}
+
+async function executeLogoutAll() {
+  const btn = document.getElementById('btn-exec-logout-all');
+  btn.disabled = true;
+  btn.textContent = 'Signing out…';
+
+  try {
+    const res = await fetch('/api/v1/auth/sessions/logout-all', { method: 'POST' });
+    window.location.href = '/login.html';
+  } catch (err) {
+    showBanner(err.message, 'error');
+    closeLogoutModal();
+    btn.disabled = false;
+    btn.textContent = 'Yes, Sign Out Everywhere';
+  }
+}
+
+// Single Device Sign Out
+document.getElementById('signout-btn').addEventListener('click', async () => {
+  try {
+    await fetch('/api/v1/auth/web/logout', { method: 'POST' });
+  } finally {
+    window.location.href = '/login.html';
+  }
+});
+
+// Initial Load
+document.addEventListener('DOMContentLoaded', loadAccount);
+</script>
+</body>
+</html>

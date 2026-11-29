@@ -51,6 +51,7 @@ The relationship diagram is conceptual. Use a separate assignment/history table 
 | email_verified_at | Nullable timestamp |
 | phone_number | Owner's primary recovery phone number; required and verified before tag activation |
 | phone_verified_at | Verification timestamp for the exact current primary phone; changing the number clears it |
+| public_disclosure_acknowledged_at | Timestamp of explicit owner acknowledgement that verified phone and WhatsApp contacts will be publicly visible to finders; reset whenever primary phone changes |
 | whatsapp_number | WhatsApp number; may equal primary phone after explicit owner confirmation, or be separately OTP-verified |
 | whatsapp_verified_at | Verification timestamp when a separate WhatsApp number was OTP-verified; null for same-as-phone confirmation |
 | whatsapp_same_as_phone_confirmed_at | Timestamp of explicit owner assertion that the verified primary phone is WhatsApp-enabled; mutually exclusive with separate-number verification |
@@ -91,22 +92,24 @@ Unique constraint: `(provider, provider_subject)`. Never link accounts solely by
 
 Rotation must be transactional. Reuse detection revokes the affected token family/session according to the security design.
 
-### 3.4 contact_verification_challenges
+### 3.4 contact_verification_challenges / phone_verification_challenges (Migration 008)
 
 | Field | Purpose / rule |
 |---|---|
 | id | UUID primary key |
-| user_id | FK to users |
-| purpose | `primary_phone` or `whatsapp` |
-| destination_hmac | Keyed HMAC of normalized destination for lookup/rate limiting; do not expose in logs |
-| otp_hash | Keyed HMAC of challenge ID and OTP using a server secret; compare in constant time and never store plaintext |
-| expires_at | Proposed 10-minute expiry |
-| attempts | Failed verification attempts; proposed maximum 5 |
-| resend_after | Proposed 60-second resend cooldown |
-| consumed_at / invalidated_at | Single-use and invalidation lifecycle |
-| created_at | UTC timestamp |
+| user_id | FK to users (CASCADE) |
+| phone_number | E.164 normalized phone number |
+| is_whatsapp_enabled | Boolean confirmation of WhatsApp capability |
+| otp_hash | Keyed HMAC-SHA256 of challenge ID, user ID, phone, and OTP; constant-time comparison |
+| attempts | Failed verification attempts; locked out at max 5 |
+| max_attempts | Maximum allowed attempts (default: 5) |
+| consumer_state | `active`, `consumed`, `revoked`, or `expired` |
+| expires_at | 10-minute expiry |
+| consumed_at / revoked_at | Lifecycle state transition timestamps |
+| created_at, last_sent_at | UTC timestamps with 60-second resend cooldown |
 
-OTP is single-use and short-lived (10 minutes proposed), maximum 5 attempts and 60-second resend cooldown proposed. A new challenge invalidates prior active challenges for the same user/purpose/destination. Apply account, destination and IP throttles. Changing a contact clears its verified timestamp. Provider message IDs may be stored only if operationally needed and must not contain OTP content.
+OTP is single-use and short-lived (10 minutes), maximum 5 attempts, with a 60-second resend cooldown enforced via `last_sent_at`. A new challenge invalidates prior active challenges for the same user. Dispatched via configurable `SMSProvider`.
+
 
 ### 3.5 consent_records
 
@@ -265,6 +268,9 @@ A finder session is short-lived and only authorizes the finder workflow for the 
 | finder_session_id | FK to finder session |
 | location_provenance | `gps` or `none` at MVP launch; `ip` disabled |
 | coarse_area | Server-derived area representation with radius >= 5 km; no raw coordinates |
+| generalized_latitude | Latitude snapped to grid center (~0.05°); raw GPS is immediately discarded |
+| generalized_longitude | Longitude snapped to grid center; raw GPS is immediately discarded |
+| uncertainty_radius_meters | Radius in meters strictly covering original position and accuracy; minimum 5,000 m |
 | location_consent_status | `granted`, `denied` or `not_requested` |
 | disclosure_version | Exact disclosure version presented |
 | location_consent_at | Nullable UTC timestamp when finder grants or denies location consent; null when not requested |
@@ -287,6 +293,25 @@ Never persist raw GPS coordinates or raw IP addresses. Do not interpret a scan a
 | disabled_at | Nullable timestamp |
 
 Unique constraints should prevent duplicate active registration where practical. Remove or disable invalid tokens reported by FCM.
+
+### 3.16 notifications
+
+| Field | Purpose / rule |
+|---|---|
+| id | UUID primary key |
+| owner_id | FK to users (recipient owner) |
+| pet_id | FK to pets |
+| tag_id | FK to tags |
+| scan_event_id | FK to triggering scan event |
+| title | Short display title (e.g. "Tag Scanned: Bella") |
+| message | Notification body |
+| coarse_location | Nullable coarse area string |
+| location_shared | Boolean flag indicating whether GPS consent was granted |
+| is_read | Boolean read flag (default false) |
+| read_at | Nullable UTC timestamp when owner marked read |
+| created_at | UTC timestamp |
+
+Index on `(owner_id, is_read, created_at)` for unread-badge counts and fast dashboard polling.
 
 ### 3.17 notification_outbox
 

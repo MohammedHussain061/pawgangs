@@ -1,10 +1,12 @@
-version: "3.9"
-
 services:
   api:
-    build: .
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
     ports:
       - "8000:8000"
+    volumes:
+      - ./data/uploads:/app/data/uploads
     depends_on:
       db:
         condition: service_healthy
@@ -13,9 +15,73 @@ services:
       minio:
         condition: service_healthy
     environment:
-      - DATABASE_URL=postgresql+asyncpg://postgres:postgres@db:5432/furever
+      # Local-dev-only fallback; production fails closed if default credentials/furever_demo are inherited.
+      - DATABASE_URL=${COMPOSE_DATABASE_URL:-postgresql+asyncpg://postgres:postgres@db:5432/furever_local_dev}
+      - DB_SSL_MODE=${DB_SSL_MODE:-}
+      - DB_SSL_CA_FILE=${DB_SSL_CA_FILE:-}
+      - DB_POOL_SIZE=${DB_POOL_SIZE:-5}
+      - DB_MAX_OVERFLOW=${DB_MAX_OVERFLOW:-5}
       - REDIS_URL=redis://redis:6379/0
       - ENVIRONMENT=development
+      - ENABLE_IN_PROCESS_OUTBOX_WORKER=false
+      - EMAIL_PROVIDER=${EMAIL_PROVIDER:-smtp}
+      - SMTP_HOST=${SMTP_HOST:-mailpit}
+      - SMTP_PORT=${SMTP_PORT:-1025}
+      - SMTP_FROM_EMAIL=${SMTP_FROM_EMAIL:-noreply@pawgangs.local}
+      - SMTP_FROM_NAME=${SMTP_FROM_NAME:-Pawgangs}
+      - FRONTEND_BASE_URL=${FRONTEND_BASE_URL:-http://localhost:8787}
+      - COMMERCE_CHECKOUT_ENABLED=${COMMERCE_CHECKOUT_ENABLED:-false}
+      - COMMERCE_SHIPPING_MINOR_UNITS=${COMMERCE_SHIPPING_MINOR_UNITS:-0}
+      - COMMERCE_TAX_BASIS_POINTS=${COMMERCE_TAX_BASIS_POINTS:-1800}
+      - COMMERCE_TAX_INCLUSIVE=${COMMERCE_TAX_INCLUSIVE:-true}
+      - PAYMENT_PROVIDER=${PAYMENT_PROVIDER:-unconfigured}
+      - PAYMENT_TEST_MODE=${PAYMENT_TEST_MODE:-false}
+      - GOOGLE_OAUTH_ENABLED=${GOOGLE_OAUTH_ENABLED:-false}
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
+      - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET:-}
+      - GOOGLE_OAUTH_CLIENT_ID=${GOOGLE_OAUTH_CLIENT_ID:-}
+      - GOOGLE_OAUTH_CLIENT_SECRET=${GOOGLE_OAUTH_CLIENT_SECRET:-}
+      - GOOGLE_REDIRECT_URI=${GOOGLE_REDIRECT_URI:-http://localhost:8000/api/v1/auth/google/callback}
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    command: [ "python", "-m", "scripts.notification_worker" ]
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      # Local-dev-only fallback; production fails closed if default credentials/furever_demo are inherited.
+      - DATABASE_URL=${COMPOSE_DATABASE_URL:-postgresql+asyncpg://postgres:postgres@db:5432/furever_local_dev}
+      - DB_SSL_MODE=${DB_SSL_MODE:-}
+      - DB_SSL_CA_FILE=${DB_SSL_CA_FILE:-}
+      - DB_POOL_SIZE=${DB_POOL_SIZE:-5}
+      - DB_MAX_OVERFLOW=${DB_MAX_OVERFLOW:-5}
+      - REDIS_URL=redis://redis:6379/0
+      - ENVIRONMENT=development
+      - EMAIL_PROVIDER=${EMAIL_PROVIDER:-smtp}
+      - SMTP_HOST=${SMTP_HOST:-mailpit}
+      - SMTP_PORT=${SMTP_PORT:-1025}
+      - SMTP_FROM_EMAIL=${SMTP_FROM_EMAIL:-noreply@pawgangs.local}
+      - SMTP_FROM_NAME=${SMTP_FROM_NAME:-Pawgangs}
+      - FRONTEND_BASE_URL=${FRONTEND_BASE_URL:-http://localhost:8787}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import asyncio; from scripts.notification_worker import check_worker_health; raise SystemExit(0 if asyncio.run(check_worker_health()) else 1)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+    stop_grace_period: 35s
     restart: unless-stopped
 
   db:
@@ -24,10 +90,12 @@ services:
       - POSTGRES_DB=furever
       - POSTGRES_USER=postgres
       - POSTGRES_PASSWORD=postgres
+    ports:
+      - "127.0.0.1:5432:5432"
     volumes:
       - ./data/db:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d furever"]
+      test: [ "CMD-SHELL", "pg_isready -U postgres -d furever" ]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -35,11 +103,13 @@ services:
 
   redis:
     image: redis:7-alpine
-    command: ["redis-server", "--appendonly", "yes"]
+    command: [ "redis-server", "--appendonly", "yes" ]
+    ports:
+      - "127.0.0.1:6379:6379"
     volumes:
       - ./data/redis:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: [ "CMD", "redis-cli", "ping" ]
       interval: 5s
       timeout: 3s
       retries: 5
@@ -56,9 +126,21 @@ services:
     volumes:
       - ./data/minio:/var/lib/localstack
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:4566/_localstack/health"]
+      test: [ "CMD", "curl", "-f", "http://localhost:4566/_localstack/health" ]
       interval: 5s
       timeout: 3s
       retries: 5
       start_period: 10s
+    restart: unless-stopped
+
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "127.0.0.1:8025:8025"
+      - "127.0.0.1:1025:1025"
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
     restart: unless-stopped

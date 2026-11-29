@@ -1,4 +1,4 @@
-﻿# Python
+# Python
 __pycache__/
 *.py[cod]
 .pytest_cache/
@@ -37,3 +37,11 @@ docs/TODO-before-final-cleanup-*.bak
 docs/TODO.md.before-*
 final-audit/
 *.zip
+*.dump
+*.sql
+*.backup
+*.bak
+
+# Generated test artifacts
+**/playwright-report/
+**/test-results/

@@ -12,22 +12,44 @@
 - Admin inventory routes must be separately authorized and audited.
 - Private responses use `Cache-Control: no-store`.
 
-### Common error envelope
+### Common error envelope (RFC 9457 Problem Details)
+All error responses strictly follow the RFC 9457 `application/problem+json` standard:
 ```json
 {
-  "error": "ERR_CODE",
-  "message": "Human-readable description",
-  "details": null,
-  "request_id": "opaque-request-id"
+  "type": "https://errors.furever.pet/problems/not-found",
+  "title": "Not Found",
+  "status": 404,
+  "detail": "Pet profile not found",
+  "instance": "/api/v1/pets/00000000-0000-0000-0000-000000000000",
+  "request_id": "c1f7b09e-7164-47b2-b43e-f24f8d689531",
+  "errors": null
 }
 ```
-Use stable error codes. Do not disclose whether a serial exists, is unassigned, disabled or revoked. Unknown, disabled, unassigned and revoked serials receive the same neutral finder response and similar processing time.
+For `422 Unprocessable Content` validation errors, an `errors` array provides granular field-level failure details:
+```json
+{
+  "type": "https://errors.furever.pet/problems/unprocessable-content",
+  "title": "Unprocessable Content",
+  "status": 422,
+  "detail": "Request validation failed: Field required",
+  "instance": "/api/v1/auth/login",
+  "request_id": "c1f7b09e-7164-47b2-b43e-f24f8d689531",
+  "errors": [
+    {
+      "loc": ["body", "password"],
+      "msg": "Field required",
+      "type": "missing"
+    }
+  ]
+}
+```
+Use stable problem type URIs. Do not disclose whether a serial exists, is unassigned, disabled or revoked. Unknown, disabled, unassigned and revoked serials receive the same neutral finder response and constant-time processing.
 
-Common status classes: `400` malformed input, `401` missing/invalid authentication, `403` insufficient permission, `404` owner-scoped resource absent, `409` state/conflict, `422` validation failure, `429` rate limit, `503` required security dependency unavailable. Do not return internal exception text.
+Common status classes: `400` malformed input, `401` missing/invalid/revoked authentication, `403` insufficient permission or suspended account, `404` owner-scoped resource absent, `409` state/conflict, `422` validation failure, `429` rate limit, `503` required security dependency unavailable. Do not return internal exception text or stack traces.
 
 ### Idempotency and pagination
 - State-changing requests that may be retried accept an `Idempotency-Key`; persist and scope it to actor and operation.
-- List endpoints use cursor pagination with bounded page size.
+- List endpoints (`GET /pets`, `GET /scans`, `GET /notifications`) support limit/offset pagination with bounded page sizes (`limit` defaults to 50, maximum 100; `offset` defaults to 0).
 - Timestamps are ISO-8601 UTC.
 - Never return secrets, raw OTPs, activation PINs, raw serials after the claim flow, raw GPS, raw IP, or provider access tokens.
 
@@ -46,8 +68,26 @@ Common status classes: `400` malformed input, `401` missing/invalid authenticati
 | `POST /auth/logout` | Authenticated | Revoke current refresh session; optional all-session revocation only through an explicit parameter/route. |
 | `POST /auth/password/reset-challenges` | Anonymous | Request password-reset email; generic response prevents account enumeration. |
 | `POST /auth/password/reset` | Anonymous | Consume single-use reset token and set new Argon2id password. |
+| `GET /auth/me` | Owner | Return authenticated owner's profile, including `has_password`, `phone_number`, `is_whatsapp_enabled`, `public_disclosure_acknowledged_at`, and `linked_providers`. |
+| `PATCH /auth/me` | Owner | Update permitted owner account settings (e.g. `is_whatsapp_enabled`). |
+| `POST /auth/password/change` | Owner | Authenticated password change with Argon2id; validates complexity and revokes all other concurrent sessions. |
+| `DELETE /auth/oauth/{provider}` | Owner | Safely unlink OAuth provider identity; blocks unlinking if provider is the sole authentication method. |
+| `POST /auth/sessions/logout-all` | Owner | Global session revocation; revokes all refresh sessions in DB, blacklists active SIDs in Redis, and clears cookies. |
+| `POST /auth/web/logout-all` | Owner (Web cookie) | Web alias for global session revocation and cookie clearance. |
 | `GET /account` | Owner | Return authenticated owner's account profile and contact verification state. |
 | `PATCH /account` | Owner | Update permitted account fields; changing a contact immediately clears its previous verification status. |
+| `POST /auth/web/login` | Anonymous | Authenticate owner and set secure HttpOnly `access_token` and `refresh_token` cookies for browser sessions. |
+
+## 2.1 Public website routes and client configuration
+
+| Method and path | Auth | Purpose / contract |
+|---|---|---|
+| `GET /` | Anonymous | Serve landing / sign-in interface (`index.html`). |
+| `GET /login`, `/login.html` | Anonymous | Serve owner sign-in webpage (`login.html`). |
+| `GET /settings`, `/settings.html` | Owner (Web cookie / Bearer) | Serve interactive owner account settings webpage (`settings.html`). |
+| `GET /found`, `/found.html` | Anonymous | Serve universal public finder interface (`found.html`) for QR/NFC tag scans. |
+| `GET /dashboard`, `/dashboard.html` | Owner (Web cookie / Bearer) | Serve interactive pet recovery owner dashboard (`dashboard.html`). |
+| `GET /config/maps` | Anonymous | Return safe browser-side Google Maps client configuration (`maps_browser_key`) without exposing server geocoding keys or backend secrets. |
 | `POST /account/export` | Owner | Create an authenticated export job; return job identifier/status, not an unbounded synchronous dump. |
 | `GET /account/export/{export_id}` | Owner | Fetch completed export through a short-lived authorized download. |
 | `DELETE /account` | Owner + fresh re-authentication | Start real account deletion; revoke sessions and provider tokens, delete/anonymize data and objects according to approved legal exceptions. |
@@ -58,11 +98,14 @@ Both the primary phone and WhatsApp contact are mandatory public recovery fields
 
 | Method and path | Auth | Purpose / contract |
 |---|---|---|
-| `POST /account/contacts/phone/challenges` | Owner | Start SMS OTP challenge for primary phone. Input: E.164 phone number. |
-| `POST /account/contacts/phone/verify` | Owner | Verify OTP; set `phone_verified_at` for the exact current number. |
-| `POST /account/contacts/whatsapp/challenges` | Owner | Start OTP challenge when WhatsApp number differs from primary phone. |
-| `POST /account/contacts/whatsapp/verify` | Owner | Verify the separate WhatsApp number by OTP. |
-| `POST /account/contacts/whatsapp/same-as-phone/confirm` | Owner | Explicitly confirm the verified primary phone is also the owner's WhatsApp-enabled number. This is a user assertion, not independent WhatsApp-platform verification. |
+| `POST /auth/phone/challenge` | Owner | Start SMS OTP challenge for primary phone. Input: E.164 phone number, `is_whatsapp_enabled` flag (must be true). Enforces 60s cooldown and rate limits. |
+| `POST /auth/phone/verify` | Owner | Verify 6-digit OTP; sets `phone_verified_at`, binds recovery phone to owner account, and resets prior public disclosure consent. |
+| `POST /auth/phone/resend` | Owner | Resend fresh OTP subject to 60s cooldown. |
+| `POST /auth/phone/acknowledge-disclosure` | Owner | Acknowledge public display consent for verified phone & WhatsApp contacts; sets `public_disclosure_acknowledged_at`. Required before contacts appear on finder profile. |
+| `POST /tags/claim` | Owner | Claim physical tag. Requires verified primary phone and mandatory explicit `public_disclosure_acknowledged=true`. |
+| `GET /finder/{serial}` | Anonymous | Public finder lookup. On valid serial, immediately creates a persistent `ScanEvent`, an in-dashboard owner notification, and transactional outbox jobs for Email, SMS, and WhatsApp (subject to 2-minute throttling window). Returns `scan_id` and allow-listed public recovery profile including verified owner's `primary_phone`, `tel_url`, and `whatsapp_url`. |
+| `POST /finder/{serial}/scan` | Anonymous | Record finder location consent. Accepts optional `scan_id` returned by `GET /finder/{serial}`. If `scan_id` is provided, updates the existing scan event with generalized coordinates (>= 5 km coarse area) and updates the in-dashboard notification without creating duplicate rows. If consent is denied, retains scan event with `location_provenance=none`. |
+
 
 Challenge rules:
 - Store only a keyed HMAC of challenge ID + OTP using a server secret; compare in constant time and never store plaintext.
@@ -76,13 +119,16 @@ Challenge rules:
 
 | Method and path | Auth | Purpose / contract |
 |---|---|---|
-| `GET /pets` | Owner | List only the authenticated owner's pets. |
+| `GET /pets` | Owner | List only the authenticated owner's pets. Supports `limit` (default 50, max 100) and `offset` (default 0). |
 | `POST /pets` | Owner | Create pet; validate allow-listed fields. |
 | `GET /pets/{pet_id}` | Owner | Read an owned pet and its private owner view. |
+| `GET /pets/{pet_id}/last-scan` | Owner | Read detailed latest scan geospatial data for map rendering with Google Maps Circle overlay (generalized coordinates, uncertainty radius >= 5,000 m). Explicitly returns location_unavailable=true when location denied. |
 | `PATCH /pets/{pet_id}` | Owner | Update owned pet fields; never allow owner_id changes. |
 | `DELETE /pets/{pet_id}` | Owner | Delete/archive according to tag/scan referential rules; no silent deletion of historical scan association. |
 | `GET /pets/{pet_id}/visibility` | Owner | Return supported visibility keys and values. |
 | `PUT /pets/{pet_id}/visibility` | Owner | Replace/update only allow-listed eligible fields. Mandatory phone/WhatsApp contacts cannot be hidden. Sensitive fields default private. |
+| `POST /pets/{pet_id}/photo` | Owner | Upload avatar image (max 5MB; validated JPEG/PNG/WEBP magic bytes). Stores in asset storage. |
+| `POST /pets/{pet_id}/photo/presigned-url` | Owner | Generate presigned upload URL for direct client-to-storage upload (S3/MinIO/Local). |
 | `POST /pets/{pet_id}/photos/upload-intents` | Owner | Create short-lived presigned upload intent for validated size/type. |
 | `POST /pets/{pet_id}/photos/{photo_id}/complete` | Owner | Verify uploaded object, inspect actual content, strip EXIF before making available. |
 | `GET /pets/{pet_id}/photos` | Owner | List owned pet photos and primary-photo state. |
@@ -120,10 +166,10 @@ Tag ownership and pet assignment are separate:
 
 | Method and path | Auth | Purpose / contract |
 |---|---|---|
-| `POST /finder/validate` | Anonymous + valid Turnstile | Input: printed serial, Turnstile token, idempotency key. Validate format/check character before DB lookup; apply rate limits. On success create 15-minute finder session, scan event with `location_consent_status=not_requested` and `location_provenance=none`, and notification outbox record in the same transaction. Return session token and allow-listed public recovery profile. |
-| `POST /finder/sessions/{session_id}/location-consent` | Finder session | Record disclosure version and `granted` or `denied`. If granted, accept browser coordinates once, snap server-side to coarse area radius >=5 km, discard raw coordinates immediately. If denied, keep provenance `none`. |
-| `GET /finder/sessions/{session_id}/profile` | Finder session | Return current authorized allow-list recovery profile, mandatory verified primary phone and WhatsApp contact, no private fields. |
-| `GET /scans` | Owner | Cursor-paginated scan history for authenticated owner's pets/tags only; show coarse area and timestamp, never live tracking. |
+| `POST /finder/{serial}/resolve` | Anonymous | Explicit mutative finder resolution. Input: printed serial. Validates serial, immediately registers persistent scan event, dispatches multi-channel alerts (SMS, WhatsApp, email, dashboard) to owner, and returns approved public recovery profile with `scan_id`. Rate limited per IP. |
+| `GET /finder/{serial}` | Anonymous | Read-only / idempotent public profile query. Supports `?immediate_scan=false` for read-only lookups. Rate limited per IP. |
+| `POST /finder/{serial}/scan` | Anonymous | Decoupled coarse location update. Accepts browser location only when consent is granted (`location_consent='granted'`); snaps server-side to >=5,000m uncertainty circle. Never persists raw GPS or raw IP. Updates the existing scan in-place. |
+| `GET /scans` | Owner | Scan history for authenticated owner's pets/tags only. Supports `limit` (default 50, max 100) and `offset` (default 0). |
 | `GET /scans/{scan_id}` | Owner | Read one owned scan event after object-level authorization. |
 | `DELETE /scans/{scan_id}` | Owner | Delete owner's scan-history record where allowed; preserve only legally approved minimal records if required and disclosed. |
 
@@ -138,22 +184,47 @@ Location rules:
 
 | Method and path | Auth | Purpose / contract |
 |---|---|---|
-| `POST /devices` | Owner | Register FCM device token and platform. |
+| `GET /notifications` | Owner | List own in-dashboard notification history, ordered newest to oldest. Includes `delivery_channels` array showing status per external channel (email, sms, whatsapp). |
+| `GET /notifications/unread-count` | Owner | Return integer count of unread notifications for dashboard polling/badge. |
+| `PATCH /notifications/{notification_id}/read` | Owner | Mark own notification as read with ownership verification. |
+| `POST /notifications/{notification_id}/read` | Owner | Mark own notification as read (POST compatibility). |
+| `POST /webhooks/twilio/message-status` | Twilio Webhook (HMAC-SHA1 Signature) | Ingest asynchronous delivery status updates for SMS and WhatsApp dispatches (`queued`, `sent`, `delivered`, `undelivered`, `failed`, `read`). Enforces monotonic state transitions and sets `delivered_at`. |
+| `POST /devices` | Owner | Register FCM device token and platform (mobile phase). |
 | `DELETE /devices/{device_id}` | Owner | Remove own device token. |
-| `GET /notifications` | Owner | List own notification history, cursor-paginated. |
-| `PATCH /notifications/{notification_id}/read` | Owner | Mark own notification read. |
 | `PATCH /account/notification-preferences` | Owner | Update supported preferences without disabling mandatory security/recovery events unless product policy explicitly permits. |
 
-Notification intent is written to an outbox in the same transaction as successful scan validation. Delivery uses bounded retry/backoff and failure tracking. At most one push per tag per two minutes; merge updates in that window. A successful scan notification is queued regardless of location permission.
+Notification intent is written to an outbox in the same transaction as successful scan validation.
+- **Delivery Channels**:
+  - `email`: Delivered via SendGrid adapter (or logging provider in dev). Always queued for registered owner email.
+  - `sms`: Delivered via Twilio SMS REST API (or logging provider in dev) ONLY if owner has verified `primary_phone` AND explicitly opted in (`sms_alerts_enabled=true`).
+  - `whatsapp`: Delivered via Twilio WhatsApp API (or logging provider in dev) ONLY if owner has verified phone, `is_whatsapp_enabled=true`, AND explicitly opted in (`whatsapp_alerts_enabled=true`). Dispatches outside 24-hr customer service window use pre-approved Content Templates (`ContentSid` + `ContentVariables`).
+- **Worker Concurrency & Reliability**: PostgreSQL `SELECT ... FOR UPDATE SKIP LOCKED` guarantees exactly-once dispatch claim across concurrent worker processes.
+- **Provider Isolation & Backoff**: Errors in external SMS or WhatsApp calls never fail the scan transaction or block other channels. Bounded exponential backoff: `30s * 2^(attempts-1)` capped at 5 attempts.
+- **Anti-Flood Throttling**: At most one external notification per tag per two-minute window; rapid re-scans are throttled while in-dashboard notifications remain immediately visible.
+- **Provider Status Tracking & Webhooks**: On successful dispatch, provider message SID (e.g., `SM...` or `MM...`) is indexed in `notification_outbox.provider_message_id`. Status callbacks from Twilio are signed with `X-Twilio-Signature` and advance delivery status monotonically to `delivered` (recording `delivered_at`).
 
 ## 8. OAuth and account linking
 
-1. Mobile client uses provider authorization-code flow with PKCE, cryptographically random `state`, and one-time `nonce`. A dedicated authenticated linking endpoint completes account linking after fresh re-authentication and explicit confirmation.
-2. Backend validates code/token material, JWKS signature, `iss`, `aud`, `exp`, `nonce`, expected client/application and single-use state/nonce lifecycle.
-3. First sign-in creates a pending account; 18+ confirmation, required consent and email/contact requirements must be completed before activation.
-4. If provider identity/email may correspond to an existing account, never silently link. Linking requires an authenticated existing account, fresh re-authentication where appropriate, and explicit user confirmation.
-5. A provider's verified email claim alone never authorizes account linking.
-6. Handle Apple private relay. Trigger Apple token revocation on account deletion where applicable.
+1. **Authorization Code Flow with PKCE**:
+   - Google: Authorization Code with PKCE (`code_challenge_method=S256`), cryptographically random single-use `state` (32 bytes), and one-time `nonce` (32 bytes) stored in Redis with 600s TTL.
+   - Apple: Sign in with Apple using `response_mode=form_post` and ES256 client secret JWTs dynamically signed using the Apple Developer .p8 private key.
+2. **Endpoints**:
+   - `GET /api/v1/auth/oauth/google/authorize`: Redirects browser to Google consent screen.
+   - `GET /api/v1/auth/oauth/google/callback`: Consumes single-use state, exchanges code with PKCE verifier, validates Google JWKS signature, audience, issuer, and nonce; issues HttpOnly cookies and redirects to `/dashboard.html`.
+   - `GET /api/v1/auth/oauth/apple/authorize`: Redirects browser to Apple consent screen.
+   - `POST /api/v1/auth/oauth/apple/callback`: Receives Apple `form_post`, validates state and Apple JWKS signature; handles Apple private relay (`@privaterelay.appleid.com`) and first-consent user payload.
+   - `POST /api/v1/auth/oauth/google`: Direct API endpoint returning `TokenResponse` for API clients.
+   - `POST /api/v1/auth/oauth/apple`: Direct API endpoint returning `TokenResponse` for API clients.
+   - `POST /api/v1/auth/oauth/{provider}/link`: Dedicated authenticated linking endpoint requiring password re-authentication before linking.
+   - `GET /api/v1/auth/oauth/identities`: Returns all linked provider identities for the authenticated account.
+3. **Anti-Account-Takeover Collision Protection**:
+   - If an OAuth identity is not yet linked, but the email matches an existing local user account, automatic linking is **strictly prohibited**.
+   - The user is redirected to `/login.html?error=account_exists_link_required&email={email}` and must authenticate with their password before explicit linking.
+4. **Database Table**:
+   - `oauth_identities`: stores `(id, user_id, provider, provider_subject, email, email_verified, created_at, updated_at)`.
+   - Unique constraints on `(provider, provider_subject)` and `(user_id, provider)`.
+5. **Token Revocation & Apple Private Relay**:
+   - Apple private relay emails are accepted and marked verified. Token revocation triggers on account deletion where applicable.
 
 ## 9. Security and operational invariants
 

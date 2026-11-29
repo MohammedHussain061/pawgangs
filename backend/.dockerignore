@@ -1,0 +1,52 @@
+# Version control
+.git/
+.gitignore
+
+# Virtual environments
+.venv/
+venv/
+ENV/
+env/
+
+# Python caches and bytecode
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+dist/
+build/
+
+# Test, linting, and coverage caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Environment secrets and credentials
+.env
+.env.*
+!.env.example
+
+# Database backups, dumps, and archives
+*.dump
+*.sql
+*.backup
+*.bak
+*.zip
+*.tar
+*.tar.gz
+
+# Local service volumes and persistent data
+data/
+volumes/
+
+# IDE and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
