@@ -1156,7 +1156,8 @@ async def process_payment_webhook(
     if event.target_payment_status == "captured":
         if order.order_status == "pending":
             order.order_status = "confirmed"
-        await _clear_user_active_cart(db, order.user_id)
+        if order.user_id is not None:
+            await _clear_user_active_cart(db, order.user_id)
 
     webhook_row.processing_status = "processed"
     webhook_row.processed_at = datetime.now(UTC)

@@ -13,13 +13,68 @@ import pytest
 from fastapi import HTTPException
 from httpx import ASGITransport, AsyncClient
 
+from app.core import config
 from app.main import app
 from app.modules.auth.security import TokenData, get_current_user
 from app.modules.pets.models import Pet
 from app.modules.storage.provider import (
+    LocalStorageProvider,
     S3StorageProvider,
+    get_storage_provider,
     validate_image_file,
 )
+
+
+def test_default_storage_provider_uses_resolved_local_storage_dir() -> None:
+    provider = get_storage_provider()
+
+    assert isinstance(provider, LocalStorageProvider)
+    assert provider.base_dir == config.resolve_local_storage_dir(
+        config.settings.LOCAL_STORAGE_DIR
+    )
+
+
+def test_local_storage_dir_uses_project_root_when_data_exists(
+    tmp_path, monkeypatch
+) -> None:
+    project_root = tmp_path / "project"
+    (project_root / "data").mkdir(parents=True)
+    backend_dir = project_root / "backend"
+    monkeypatch.setattr(config, "ROOT_DIR", project_root)
+    monkeypatch.setattr(config, "BACKEND_DIR", backend_dir)
+
+    assert (
+        config.resolve_local_storage_dir("data/uploads")
+        == project_root / "data/uploads"
+    )
+
+
+def test_local_storage_dir_uses_backend_fallback_when_project_data_is_absent(
+    tmp_path, monkeypatch
+) -> None:
+    project_root = tmp_path / "project"
+    project_root.mkdir()
+    backend_dir = project_root / "backend"
+    monkeypatch.setattr(config, "ROOT_DIR", project_root)
+    monkeypatch.setattr(config, "BACKEND_DIR", backend_dir)
+
+    assert (
+        config.resolve_local_storage_dir("data/uploads")
+        == backend_dir / "data/uploads"
+    )
+
+
+def test_local_storage_dir_preserves_absolute_custom_path(tmp_path) -> None:
+    custom_path = tmp_path / "cloud-uploads"
+
+    assert config.resolve_local_storage_dir(custom_path) == custom_path
+
+
+def test_local_storage_provider_rejects_path_traversal(tmp_path) -> None:
+    provider = LocalStorageProvider(base_dir=tmp_path / "uploads")
+
+    with pytest.raises(ValueError, match="Path traversal"):
+        provider._safe_resolve_target("../outside.png")
 
 
 def test_validate_image_file_valid_png() -> None:

@@ -1,0 +1,52 @@
+services:
+  api:
+    depends_on: !reset []
+    ports: !override
+      - "127.0.0.1:8001:8000"
+    networks:
+      - furrever-local
+    environment:
+      DATABASE_URL: ${COMPOSE_DATABASE_URL:?Set COMPOSE_DATABASE_URL to the Supabase Session Pooler URL}
+      DB_POOL_MODE: session
+      DB_POOL_SIZE: "3"
+      DB_MAX_OVERFLOW: "2"
+      DB_SSL_MODE: verify-full
+      DB_SSL_CA_FILE: /run/certs/supabase-root-ca.pem
+      LOCAL_STORAGE_DIR: /app/data/cloud-uploads
+      REDIS_URL: redis://redis:6379/1
+      EMAIL_PROVIDER: smtp
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+    volumes: !override
+      - type: bind
+        source: ${SUPABASE_CA_HOST_PATH:?Set SUPABASE_CA_HOST_PATH to the downloaded CA certificate}
+        target: /run/certs/supabase-root-ca.pem
+        read_only: true
+      - type: bind
+        source: ${CLOUD_UPLOADS_HOST_PATH:?Set CLOUD_UPLOADS_HOST_PATH to a separate persistent upload directory}
+        target: /app/data/cloud-uploads
+
+  worker:
+    depends_on: !reset []
+    networks:
+      - furrever-local
+    environment:
+      DATABASE_URL: ${COMPOSE_DATABASE_URL:?Set COMPOSE_DATABASE_URL to the Supabase Session Pooler URL}
+      DB_POOL_MODE: session
+      DB_POOL_SIZE: "3"
+      DB_MAX_OVERFLOW: "2"
+      DB_SSL_MODE: verify-full
+      DB_SSL_CA_FILE: /run/certs/supabase-root-ca.pem
+      REDIS_URL: redis://redis:6379/1
+      EMAIL_PROVIDER: smtp
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+    volumes:
+      - type: bind
+        source: ${SUPABASE_CA_HOST_PATH:?Set SUPABASE_CA_HOST_PATH to the downloaded CA certificate}
+        target: /run/certs/supabase-root-ca.pem
+        read_only: true
+networks:
+  furrever-local:
+    external: true
+    name: furrever_default

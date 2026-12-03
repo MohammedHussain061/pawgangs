@@ -17,6 +17,8 @@ from urllib.parse import urlparse
 
 from fastapi import HTTPException, status
 
+from app.core.config import resolve_local_storage_dir, settings
+
 logger = logging.getLogger(__name__)
 
 MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024  # 5 MiB
@@ -361,7 +363,9 @@ def _is_s3_not_found_error(exc: Exception) -> bool:
 
 
 # Global default instance
-_storage_provider: StorageProvider = LocalStorageProvider()
+_storage_provider: StorageProvider = LocalStorageProvider(
+    base_dir=resolve_local_storage_dir(settings.LOCAL_STORAGE_DIR)
+)
 
 
 def get_storage_provider() -> StorageProvider:

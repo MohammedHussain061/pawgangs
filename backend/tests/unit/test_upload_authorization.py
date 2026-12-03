@@ -25,6 +25,7 @@ from httpx import ASGITransport, AsyncClient
 from app.main import app, uploads_dir
 from app.modules.auth.security import create_access_token
 from app.modules.pets.models import Pet
+from app.modules.storage.provider import LocalStorageProvider, get_storage_provider
 from app.modules.tags.models import TagAssignment
 
 
@@ -323,6 +324,46 @@ async def test_path_traversal_forbidden() -> None:
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
         resp = await ac.get("/uploads/../../app/main.py")
     assert resp.status_code in (403, 404)
+
+
+@pytest.mark.asyncio
+async def test_configured_default_provider_upload_is_served_by_upload_route(
+    tmp_path, monkeypatch
+) -> None:
+    provider = get_storage_provider()
+    assert isinstance(provider, LocalStorageProvider)
+
+    upload_dir = tmp_path / "cloud-uploads"
+    upload_dir.mkdir()
+    monkeypatch.setattr(provider, "base_dir", upload_dir)
+    monkeypatch.setattr("app.main.uploads_dir", upload_dir)
+
+    from app.infrastructure.db import get_db
+
+    async def no_db() -> None:
+        return None
+
+    monkeypatch.setitem(app.dependency_overrides, get_db, no_db)
+
+    content = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + b"\x00" * 20
+    upload_url = await provider.upload_file(
+        content=content,
+        file_key="public/default-provider.png",
+        content_type="image/png",
+    )
+
+    assert upload_url == "/uploads/public/default-provider.png"
+    assert (upload_dir / "public" / "default-provider.png").read_bytes() == content
+
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test"
+    ) as ac:
+        response = await ac.get(upload_url)
+
+    assert response.status_code == 200
+    assert response.content == content
+    assert response.headers["content-type"] == "image/png"
+    assert (upload_dir / "public" / "default-provider.png").read_bytes() == content
 
 
 @pytest.mark.asyncio

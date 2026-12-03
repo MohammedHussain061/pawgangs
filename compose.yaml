@@ -17,8 +17,8 @@ services:
     environment:
       # Local-dev-only fallback; production fails closed if default credentials/furever_demo are inherited.
       - DATABASE_URL=${COMPOSE_DATABASE_URL:-postgresql+asyncpg://postgres:postgres@db:5432/furever_local_dev}
-      - DB_SSL_MODE=${DB_SSL_MODE:-}
-      - DB_SSL_CA_FILE=${DB_SSL_CA_FILE:-}
+      - DB_SSL_MODE=${COMPOSE_DB_SSL_MODE:-disable}
+      - DB_SSL_CA_FILE=${COMPOSE_DB_SSL_CA_FILE:-}
       - DB_POOL_SIZE=${DB_POOL_SIZE:-5}
       - DB_MAX_OVERFLOW=${DB_MAX_OVERFLOW:-5}
       - REDIS_URL=redis://redis:6379/0
@@ -63,8 +63,8 @@ services:
     environment:
       # Local-dev-only fallback; production fails closed if default credentials/furever_demo are inherited.
       - DATABASE_URL=${COMPOSE_DATABASE_URL:-postgresql+asyncpg://postgres:postgres@db:5432/furever_local_dev}
-      - DB_SSL_MODE=${DB_SSL_MODE:-}
-      - DB_SSL_CA_FILE=${DB_SSL_CA_FILE:-}
+      - DB_SSL_MODE=${COMPOSE_DB_SSL_MODE:-disable}
+      - DB_SSL_CA_FILE=${COMPOSE_DB_SSL_CA_FILE:-}
       - DB_POOL_SIZE=${DB_POOL_SIZE:-5}
       - DB_MAX_OVERFLOW=${DB_MAX_OVERFLOW:-5}
       - REDIS_URL=redis://redis:6379/0

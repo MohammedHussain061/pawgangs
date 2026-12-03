@@ -4,6 +4,16 @@ from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ROOT_DIR = Path(__file__).resolve().parent.parent.parent.parent
+BACKEND_DIR = Path(__file__).resolve().parent.parent.parent
+
+
+def resolve_local_storage_dir(path: str | Path) -> Path:
+    configured_path = Path(path)
+    if configured_path.is_absolute():
+        return configured_path
+    if (ROOT_DIR / "data").is_dir():
+        return ROOT_DIR / configured_path
+    return BACKEND_DIR / configured_path
 
 
 class Settings(BaseSettings):

@@ -294,3 +294,60 @@ async def test_verify_order_payment_mock_success_failure_and_idempotency(
         provider=provider,
     )
     assert replay.verified is True
+
+
+def test_order_and_payment_orm_alignment_with_revision_018() -> None:
+    """Verify Order and Payment SQLAlchemy metadata matches Alembic revision 018."""
+    orders_table = Order.__table__
+    assert orders_table.c["user_id"].nullable is True
+    assert orders_table.c["guest_email"].nullable is True
+    assert orders_table.c["guest_email"].type.length == 320
+    assert orders_table.c["guest_phone"].nullable is True
+    assert orders_table.c["guest_phone"].type.length == 20
+    assert orders_table.c["guest_access_token_hash"].nullable is True
+    assert orders_table.c["guest_access_token_hash"].type.length == 64
+
+    payments_indexes = {idx.name: idx for idx in Payment.__table__.indexes}
+    assert "uq_payments_provider_order_id" in payments_indexes
+    assert payments_indexes["uq_payments_provider_order_id"].unique is True
+    assert "uq_payments_provider_payment_id" in payments_indexes
+    assert payments_indexes["uq_payments_provider_payment_id"].unique is True
+
+
+def test_guest_and_authenticated_order_orm_token_hash_safety() -> None:
+    """Guest orders allow user_id=None and reject raw tokens in guest_access_token_hash."""
+    auth_order = Order(
+        user_id=uuid.uuid4(),
+        order_number="FUR-20261201-AUTH01",
+        subtotal_minor_units=249900,
+        total_minor_units=249900,
+        shipping_address_snapshot={"full_name": "Auth User"},
+    )
+    assert auth_order.user_id is not None
+    assert auth_order.guest_email is None
+    assert auth_order.guest_access_token_hash is None
+
+    token_hash = hashlib.sha256(b"secret-guest-token").hexdigest()
+    guest_order = Order(
+        user_id=None,
+        guest_email="guest@example.in",
+        guest_phone="+919876543210",
+        guest_access_token_hash=token_hash,
+        order_number="FUR-20261201-GUEST1",
+        subtotal_minor_units=249900,
+        total_minor_units=249900,
+        shipping_address_snapshot={"full_name": "Guest User"},
+    )
+    assert guest_order.user_id is None
+    assert guest_order.guest_access_token_hash == token_hash
+
+    with pytest.raises(ValueError, match="SHA-256"):
+        Order(
+            user_id=None,
+            guest_email="guest@example.in",
+            guest_access_token_hash="raw-unhashed-token",
+            order_number="FUR-20261201-BAD001",
+            subtotal_minor_units=249900,
+            total_minor_units=249900,
+            shipping_address_snapshot={"full_name": "Guest User"},
+        )

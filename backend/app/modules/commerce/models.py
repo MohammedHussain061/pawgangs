@@ -8,6 +8,7 @@ Implements database schema according to commerce requirements:
 - Check constraints on statuses and monetary amounts.
 """
 
+import re
 import uuid
 from datetime import datetime
 from typing import Any
@@ -24,10 +25,11 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 
 from app.infrastructure.db import Base
 
@@ -235,12 +237,29 @@ class Order(Base):
     id: Mapped[uuid.UUID] = mapped_column(
         PG_UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
     )
-    user_id: Mapped[uuid.UUID] = mapped_column(
+    user_id: Mapped[uuid.UUID | None] = mapped_column(
         PG_UUID(as_uuid=True),
         ForeignKey("users.id", ondelete="RESTRICT"),
-        nullable=False,
+        nullable=True,
         index=True,
     )
+    guest_email: Mapped[str | None] = mapped_column(String(320), nullable=True)
+    guest_phone: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    guest_access_token_hash: Mapped[str | None] = mapped_column(
+        String(64), nullable=True
+    )
+
+    @validates("guest_access_token_hash")
+    def _validate_guest_access_token_hash(
+        self, _key: str, value: str | None
+    ) -> str | None:
+        if value is None:
+            return None
+        if not re.fullmatch(r"[0-9a-f]{64}", value):
+            raise ValueError(
+                "guest_access_token_hash must be a 64-character lowercase SHA-256 hex digest."
+            )
+        return value
     order_number: Mapped[str] = mapped_column(
         String(32), unique=True, nullable=False, index=True
     )
@@ -411,6 +430,20 @@ class Payment(Base):
         CheckConstraint(
             "payment_status IN ('pending', 'authorized', 'captured', 'failed', 'cancelled', 'partially_refunded', 'refunded')",
             name="ck_payments_payment_status_valid",
+        ),
+        Index(
+            "uq_payments_provider_order_id",
+            "provider",
+            "provider_order_id",
+            unique=True,
+            postgresql_where=text("provider_order_id IS NOT NULL"),
+        ),
+        Index(
+            "uq_payments_provider_payment_id",
+            "provider",
+            "provider_payment_id",
+            unique=True,
+            postgresql_where=text("provider_payment_id IS NOT NULL"),
         ),
     )
 

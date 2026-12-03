@@ -19,7 +19,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.responses import Response
 
 from app.api.v1.router import router as api_v1_router
-from app.core.config import settings
+from app.core.config import resolve_local_storage_dir, settings
 from app.core.errors import (
     http_exception_handler,
     unhandled_exception_handler,
@@ -303,13 +303,7 @@ async def serve_settings() -> FileResponse:
     return FileResponse(LEGACY_FRONTEND_DIR / "settings.html")
 
 
-configured_upload_dir = Path(settings.LOCAL_STORAGE_DIR)
-if configured_upload_dir.is_absolute():
-    uploads_dir = configured_upload_dir
-elif (PROJECT_ROOT / "data").is_dir():
-    uploads_dir = PROJECT_ROOT / settings.LOCAL_STORAGE_DIR
-else:
-    uploads_dir = BASE_DIR / settings.LOCAL_STORAGE_DIR
+uploads_dir = resolve_local_storage_dir(settings.LOCAL_STORAGE_DIR)
 uploads_dir.mkdir(parents=True, exist_ok=True)
 
 
