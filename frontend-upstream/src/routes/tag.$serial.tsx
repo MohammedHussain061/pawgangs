@@ -15,7 +15,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { SiteLayout } from "@/components/site/SiteLayout";
 import { Logo, PawMark } from "@/components/site/Logo";
-import { ApiError, resolveFinderTag, submitFinderScan, normalizeTagSerial, type FinderPublicProfile } from "@/lib/api";
+import { ApiError, resolveFinderTag, resolveMediaUrl, submitFinderScan, normalizeTagSerial, type FinderPublicProfile } from "@/lib/api";
 
 export const Route = createFileRoute("/tag/$serial")({
   loader: async ({ params }) => {
@@ -77,7 +77,7 @@ function TagProfilePage() {
   const [scanError, setScanError] = useState<string | null>(null);
   const [isSubmittingLocation, setIsSubmittingLocation] = useState(false);
 
-  const photoSrc = profile.photo_url ? new URL(profile.photo_url, window.location.origin).toString() : null;
+  const photoSrc = resolveMediaUrl(profile.photo_url);
   const isLost = profile.status === "lost";
   const detailEntries = Object.entries(profile.public_details ?? {}).filter(
     ([, value]) => value !== null && value !== undefined && String(value).trim() !== "",

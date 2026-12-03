@@ -153,7 +153,7 @@ function CollarPage() {
               </button>
             </div>
             <Button size="lg" className="h-12 flex-1" onClick={order}>
-              Order now Â· {formatINR(collar.price * qty)}
+              Order now · {formatINR(collar.price * qty)}
             </Button>
           </div>
 
@@ -184,7 +184,7 @@ function CollarPage() {
               <AccordionContent className="text-[15px] leading-relaxed text-muted-foreground">{collar.description}</AccordionContent>
             </AccordionItem>
             <AccordionItem value="box">
-              <AccordionTrigger className="font-display text-base font-bold text-ink hover:no-underline">Whatâ€™s in the box</AccordionTrigger>
+              <AccordionTrigger className="font-display text-base font-bold text-ink hover:no-underline">What’s in the box</AccordionTrigger>
               <AccordionContent className="text-[15px] leading-relaxed text-muted-foreground">
                 Pawgangs collar with smart tag attached, printed collar ID card and a quick-start guide.
               </AccordionContent>
@@ -192,7 +192,7 @@ function CollarPage() {
             <AccordionItem value="setup" className="border-b-0">
               <AccordionTrigger className="font-display text-base font-bold text-ink hover:no-underline">Setting it up</AccordionTrigger>
               <AccordionContent className="text-[15px] leading-relaxed text-muted-foreground">
-                Tap the tag with your phone, create your account and add your petâ€™s details. It takes about two minutes.
+                Tap the tag with your phone, create your account and add your pet’s details. It takes about two minutes.
               </AccordionContent>
             </AccordionItem>
           </Accordion>

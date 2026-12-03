@@ -14,6 +14,7 @@ import {
   Plus,
   Settings,
   ShieldCheck,
+  Tag,
   Truck,
   User,
   Loader2,
@@ -62,6 +63,14 @@ import {
   type OwnerScanEvent,
   resolveMediaUrl,
 } from "@/lib/api";
+import { LastScanMap } from "@/components/maps/LastScanMap";
+import { ScanHistoryMap } from "@/components/maps/ScanHistoryMap";
+import { TagManagerPanel } from "@/components/dashboard/TagManagerPanel";
+import {
+  DEMO_BANNER_TEXT,
+  DEMO_SCAN_EVENTS,
+  isDemoScan,
+} from "@/lib/demo-scans";
 
 export const Route = createFileRoute("/dashboard")({
   ssr: false,
@@ -88,6 +97,7 @@ export const Route = createFileRoute("/dashboard")({
 const NAV = [
   { icon: LayoutGrid, label: "Overview", hash: "overview" },
   { icon: PawMark, label: "My pets", hash: "pets" },
+  { icon: Tag, label: "Tags", hash: "tags" },
   { icon: History, label: "Scan history", hash: "scans" },
   { icon: Bell, label: "Notifications", hash: "notifications" },
   { icon: Settings, label: "Settings", hash: "settings" },
@@ -163,6 +173,8 @@ function DashboardLayout() {
 function OverviewTab({ user }: { user: Awaited<ReturnType<typeof getCurrentUser>> | null }) {
   const [pets, setPets] = useState<Pet[]>([]);
   const [loading, setLoading] = useState(true);
+  const [editingPet, setEditingPet] = useState<Pet | null>(null);
+  const [showEditDialog, setShowEditDialog] = useState(false);
 
   useEffect(() => {
     loadPets();
@@ -177,6 +189,13 @@ function OverviewTab({ user }: { user: Awaited<ReturnType<typeof getCurrentUser>
     } finally {
       setLoading(false);
     }
+  }
+
+  function handlePetSaved(savedPet: Pet) {
+    setPets((prev) => prev.map((p) => (p.id === savedPet.id ? savedPet : p)));
+    setEditingPet(null);
+    setShowEditDialog(false);
+    toast.success(`${savedPet.name}'s profile updated`);
   }
 
   if (loading) {
@@ -208,22 +227,50 @@ function OverviewTab({ user }: { user: Awaited<ReturnType<typeof getCurrentUser>
       ) : (
         <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {pets.map((pet) => (
-            <PetCard key={pet.id} pet={pet} />
+            <PetCard
+              key={pet.id}
+              pet={pet}
+              onEdit={() => {
+                setEditingPet(pet);
+                setShowEditDialog(true);
+              }}
+            />
           ))}
         </div>
       )}
+
+      <PetFormDialog
+        open={showEditDialog}
+        onOpenChange={(open) => {
+          setShowEditDialog(open);
+          if (!open) setEditingPet(null);
+        }}
+        pet={editingPet}
+        onSaved={handlePetSaved}
+      />
     </div>
   );
 }
 
-function PetCard({ pet }: { pet: Pet }) {
+function PetCard({
+  pet,
+  onEdit,
+  onDelete,
+}: {
+  pet: Pet;
+  onEdit?: () => void;
+  onDelete?: () => void;
+}) {
   const [lost, setLost] = useState(pet.status === "lost");
   const [shared, setShared] = useState<Record<string, boolean>>({});
   const [loadingLost, setLoadingLost] = useState(false);
   const [loadingVisibility, setLoadingVisibility] = useState(false);
+  const [lastScan, setLastScan] = useState<PetLastScanDetail | null>(null);
+  const [loadingLastScan, setLoadingLastScan] = useState(true);
 
   useEffect(() => {
     loadVisibility();
+    loadLastScan();
   }, [pet.id]);
 
   async function loadVisibility() {
@@ -232,6 +279,18 @@ function PetCard({ pet }: { pet: Pet }) {
       setShared(vis.visibility || {});
     } catch {
       // Default to empty
+    }
+  }
+
+  async function loadLastScan() {
+    setLoadingLastScan(true);
+    try {
+      const detail = await getPetLastScan(pet.id);
+      setLastScan(detail);
+    } catch {
+      setLastScan(null);
+    } finally {
+      setLoadingLastScan(false);
     }
   }
 
@@ -305,9 +364,16 @@ function PetCard({ pet }: { pet: Pet }) {
             <Button variant={lost ? "default" : "destructive"} size="sm" onClick={toggleLostMode} disabled={loadingLost}>
               {loadingLost ? <Loader2 className="size-3.5 animate-spin" /> : lost ? "Mark as found" : "Mark as lost"}
             </Button>
-            <Button variant="soft" size="sm" onClick={() => { /* Navigation to edit pet would go here */ }}>
-              Edit profile
-            </Button>
+            {onEdit && (
+              <Button variant="soft" size="sm" onClick={onEdit}>
+                Edit profile
+              </Button>
+            )}
+            {onDelete && (
+              <Button variant="ghost" size="sm" onClick={onDelete} className="text-destructive hover:text-destructive">
+                Delete
+              </Button>
+            )}
           </div>
 
           <div className="mt-6 rounded-xl border border-border bg-background/60 p-4">
@@ -333,6 +399,12 @@ function PetCard({ pet }: { pet: Pet }) {
               ))}
             </ul>
           </div>
+
+          <LastScanMap
+            petName={pet.name}
+            scan={lastScan}
+            loading={loadingLastScan}
+          />
         </div>
       </div>
     </div>
@@ -362,9 +434,15 @@ function MyPetsTab() {
   }
 
   async function handlePetSaved(savedPet: Pet) {
+    const wasEditing = Boolean(editingPet);
+    setPets((prev) =>
+      prev.some((p) => p.id === savedPet.id)
+        ? prev.map((p) => (p.id === savedPet.id ? savedPet : p))
+        : [savedPet, ...prev],
+    );
     setShowAddDialog(false);
     setEditingPet(null);
-    toast.success(editingPet ? `${savedPet.name}'s profile updated` : `${savedPet.name} registered!`);
+    toast.success(wasEditing ? `${savedPet.name}'s profile updated` : `${savedPet.name} registered!`);
   }
 
   async function handleDelete(petId: string) {
@@ -406,7 +484,15 @@ function MyPetsTab() {
       ) : (
         <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {pets.map((pet) => (
-            <PetCard key={pet.id} pet={pet} />
+            <PetCard
+              key={pet.id}
+              pet={pet}
+              onEdit={() => {
+                setEditingPet(pet);
+                setShowAddDialog(true);
+              }}
+              onDelete={() => void handleDelete(pet.id)}
+            />
           ))}
         </div>
       )}
@@ -422,18 +508,38 @@ function MyPetsTab() {
 }
 
 // Scan History Tab
-function ScanHistoryTab() {
-  const [scans, setScans] = useState<OwnerScanEvent[]>([]);
-  const [loading, setLoading] = useState(true);
+export function ScanHistoryTab({
+  initialScans,
+  apiKeyOverride,
+  leafletLoaderOverride,
+}: {
+  initialScans?: OwnerScanEvent[];
+  apiKeyOverride?: string | null | undefined;
+  leafletLoaderOverride?: (() => Promise<typeof import("leaflet")>) | undefined;
+} = {}) {
+  const [scans, setScans] = useState<OwnerScanEvent[]>(initialScans ?? []);
+  const [loading, setLoading] = useState(initialScans === undefined);
+  const [selectedScanId, setSelectedScanId] = useState<string | null>(null);
+  const [modePreference, setModePreference] = useState<"auto" | "demo" | "live">("auto");
 
   useEffect(() => {
+    if (initialScans !== undefined) {
+      setScans(initialScans);
+      if (initialScans.length > 0) {
+        setModePreference("auto");
+      }
+      return;
+    }
     loadScans();
-  }, []);
+  }, [initialScans]);
 
   async function loadScans() {
     try {
       const data = await listOwnerScans({ limit: 50 });
       setScans(data);
+      if (data.length > 0) {
+        setModePreference("auto");
+      }
     } catch (err) {
       console.error("Failed to load scans:", err);
     } finally {
@@ -445,14 +551,82 @@ function ScanHistoryTab() {
     return <div className="flex items-center justify-center py-12"><Loader2 className="size-5 animate-spin text-primary" /></div>;
   }
 
+  const isDemoActive =
+    modePreference === "demo" || (modePreference === "auto" && scans.length === 0);
+  const displayedScans: OwnerScanEvent[] = isDemoActive ? DEMO_SCAN_EVENTS : scans;
+
+  function handleModeSwitch(nextMode: "demo" | "live") {
+    setModePreference(nextMode);
+    setSelectedScanId(null);
+  }
+
   return (
     <div className="space-y-4">
-      <div>
-        <span className="eyebrow">Scan history</span>
-        <h2 className="mt-1 text-3xl font-bold">Recent tag scans</h2>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <span className="eyebrow">Scan history</span>
+          <h2 className="mt-1 text-3xl font-bold">Recent tag scans</h2>
+        </div>
+
+        <div
+          className="inline-flex items-center rounded-xl border border-border bg-card p-1"
+          role="group"
+          aria-label="Scan history data mode"
+        >
+          <button
+            type="button"
+            data-testid="scan-mode-demo"
+            aria-pressed={isDemoActive}
+            onClick={() => handleModeSwitch("demo")}
+            className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+              isDemoActive
+                ? "bg-amber-500/15 text-amber-900 dark:text-amber-200"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            Demo Mode
+          </button>
+          <button
+            type="button"
+            data-testid="scan-mode-live"
+            aria-pressed={!isDemoActive}
+            onClick={() => handleModeSwitch("live")}
+            className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+              !isDemoActive
+                ? "bg-primary text-primary-foreground"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            Live Mode
+          </button>
+        </div>
       </div>
 
-      {scans.length === 0 ? (
+      {isDemoActive && (
+        <div
+          className="rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm"
+          data-testid="scan-demo-banner"
+        >
+          <p className="font-semibold text-amber-900 dark:text-amber-200">
+            {DEMO_BANNER_TEXT}
+          </p>
+          <p className="mt-0.5 text-xs text-amber-900/80 dark:text-amber-200/80">
+            Showing illustrative sample scan records around Chennai. These are not actual finder scans and are never stored in your account.
+            {scans.length === 0 ? " Switch to Live Mode to view your real scan status." : ""}
+          </p>
+        </div>
+      )}
+
+      <ScanHistoryMap
+        scans={displayedScans}
+        selectedScanId={selectedScanId}
+        onSelectScan={setSelectedScanId}
+        isDemoMode={isDemoActive}
+        apiKeyOverride={apiKeyOverride}
+        leafletLoaderOverride={leafletLoaderOverride}
+      />
+
+      {displayedScans.length === 0 ? (
         <div className="rounded-3xl border border-dashed border-border bg-card p-12 text-center">
           <History className="mx-auto size-12 text-muted-foreground" />
           <h3 className="mt-4 text-xl font-bold">No scans yet</h3>
@@ -460,19 +634,65 @@ function ScanHistoryTab() {
         </div>
       ) : (
         <div className="rounded-3xl border border-border bg-card overflow-hidden">
-          <ul className="divide-y divide-border">
-            {scans.map((scan) => (
-              <li key={scan.id} className="flex items-center gap-4 p-4 hover:bg-muted/50">
-                <div className={`grid size-11 shrink-0 place-items-center rounded-xl ${getScanTone(scan.location_provenance)}`}>
-                  {getScanIcon(scan.location_provenance)}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="font-medium text-foreground truncate">{scan.coarse_area || `${scan.pet_name}'s tag scanned`}</p>
-                  <p className="text-sm text-muted-foreground">{scan.coarse_area || "Location not shared"}</p>
-                </div>
-                <time className="text-xs text-muted-foreground whitespace-nowrap">{new Date(scan.created_at).toLocaleDateString()}</time>
-              </li>
-            ))}
+          <ul className="divide-y divide-border" role="listbox" aria-label="Tag scan history">
+            {displayedScans.map((scan) => {
+              const hasMapCoords =
+                typeof scan.generalized_latitude === "number" &&
+                typeof scan.generalized_longitude === "number";
+              const isSelected = selectedScanId === scan.id;
+              const scanIsDemo = isDemoScan(scan);
+
+              return (
+                <li
+                  key={scan.id}
+                  role="option"
+                  aria-selected={isSelected}
+                  data-testid={`scan-row-${scan.id}`}
+                  onClick={() => setSelectedScanId(scan.id)}
+                  className={`cursor-pointer p-4 transition-colors ${
+                    isSelected
+                      ? "bg-primary/10 ring-1 ring-inset ring-primary/40"
+                      : "hover:bg-muted/30"
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center gap-4">
+                    <div className={`grid size-11 shrink-0 place-items-center rounded-xl ${getScanTone(scan.location_provenance)}`}>
+                      {getScanIcon(scan.location_provenance)}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="font-medium text-foreground truncate">
+                          {scan.coarse_area || `${scan.pet_name}'s tag scanned`}
+                        </p>
+                        {scanIsDemo && (
+                          <span className="rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-900 dark:text-amber-200">
+                            DEMO
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-sm text-muted-foreground">
+                        {scan.pet_name}
+                        {scan.tag_id ? ` · Tag ${scan.tag_id}` : ""}
+                        {" · "}
+                        {hasMapCoords
+                          ? scan.coarse_area || "Approximate area shared"
+                          : "Location not shared"}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      {hasMapCoords && (
+                        <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
+                          {isSelected ? "Selected on map" : "View on map"}
+                        </span>
+                      )}
+                      <time className="text-xs text-muted-foreground whitespace-nowrap">
+                        {new Date(scan.created_at).toLocaleDateString()}
+                      </time>
+                    </div>
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         </div>
       )}
@@ -586,8 +806,56 @@ function NotificationsTab() {
   );
 }
 
+// Tags Tab
+function TagsTab({
+  phoneVerified,
+  onGoToSettings,
+}: {
+  phoneVerified: boolean;
+  onGoToSettings: () => void;
+}) {
+  const [pets, setPets] = useState<Pet[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    listPets()
+      .then((data) => setPets(data))
+      .catch((err) => console.error("Failed to load pets for tags:", err))
+      .finally(() => setLoading(false));
+  }, []);
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-12">
+        <Loader2 className="size-5 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <div>
+        <span className="eyebrow">Smart tags</span>
+        <h2 className="mt-1 text-3xl font-bold">Manage physical tags</h2>
+      </div>
+      <TagManagerPanel
+        pets={pets}
+        phoneVerified={phoneVerified}
+        onGoToSettings={onGoToSettings}
+      />
+    </div>
+  );
+}
+
 // Settings Tab
-function SettingsTab({ user }: { user: Awaited<ReturnType<typeof getCurrentUser>> }) {
+function SettingsTab({
+  user,
+  onUserUpdated,
+}: {
+  user: Awaited<ReturnType<typeof getCurrentUser>>;
+  onUserUpdated?: (updated: Awaited<ReturnType<typeof getCurrentUser>>) => void;
+}) {
+  const [currentUser, setCurrentUser] = useState(user);
   const [phoneInput, setPhoneInput] = useState(user?.phone_number ?? "");
   const [challengeId, setChallengeId] = useState<string | null>(null);
   const [maskedPhone, setMaskedPhone] = useState<string | null>(null);
@@ -623,9 +891,32 @@ function SettingsTab({ user }: { user: Awaited<ReturnType<typeof getCurrentUser>
       toast.success("Phone verified");
       setChallengeId(null);
       setOtpCode("");
-      // Refresh user data would be ideal here
+      const refreshed = await getCurrentUser();
+      if (refreshed) {
+        setCurrentUser(refreshed);
+        onUserUpdated?.(refreshed);
+      }
     } catch (err) {
       toast.error("Invalid or expired code");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleToggleAccountSetting = async (
+    patch: { is_whatsapp_enabled?: boolean; whatsapp_alerts_enabled?: boolean },
+  ) => {
+    setIsLoading(true);
+    try {
+      await updateAccountSettings(patch);
+      const refreshed = await getCurrentUser();
+      if (refreshed) {
+        setCurrentUser(refreshed);
+        onUserUpdated?.(refreshed);
+      }
+      toast.success("Preferences updated");
+    } catch {
+      toast.error("Failed to update preferences");
     } finally {
       setIsLoading(false);
     }
@@ -701,8 +992,8 @@ function SettingsTab({ user }: { user: Awaited<ReturnType<typeof getCurrentUser>
             <span className="eyebrow">Account & WhatsApp recovery</span>
             <h3 className="mt-1 text-2xl font-bold">Contact & alerts</h3>
             <p className="mt-1 text-sm text-muted-foreground">
-              Account: <span className="font-medium text-ink">{user?.email}</span> · Status:{' '}
-              <span className="font-medium capitalize text-success">{user?.status}</span>
+              Account: <span className="font-medium text-ink">{currentUser?.email}</span> · Status:{' '}
+              <span className="font-medium capitalize text-success">{currentUser?.status}</span>
             </p>
           </div>
 
@@ -719,12 +1010,12 @@ function SettingsTab({ user }: { user: Awaited<ReturnType<typeof getCurrentUser>
                 className="h-10 flex-1 rounded-xl border border-input bg-background px-3 text-sm"
               />
               <Button type="submit" size="sm" disabled={isLoading}>
-                {isLoading ? "Sending..." : user?.phone_verified_at ? "Update & verify" : "Verify via WhatsApp"}
+                {isLoading ? "Sending..." : currentUser?.phone_verified_at ? "Update & verify" : "Verify via WhatsApp"}
               </Button>
             </div>
-            {user?.phone_verified_at && (
+            {currentUser?.phone_verified_at && (
               <p className="flex items-center gap-1.5 text-xs text-success">
-                <span className="size-3.5">✓</span> Verified: {user.phone_number}
+                <span className="size-3.5">✓</span> Verified: {currentUser.phone_number}
               </p>
             )}
           </form>
@@ -755,9 +1046,9 @@ function SettingsTab({ user }: { user: Awaited<ReturnType<typeof getCurrentUser>
               </div>
               <Switch
                 aria-label="Enable WhatsApp contact link"
-                checked={user?.is_whatsapp_enabled}
+                checked={currentUser?.is_whatsapp_enabled}
                 disabled={isLoading}
-                onCheckedChange={(val) => void updateAccountSettings({ is_whatsapp_enabled: val })}
+                onCheckedChange={(val) => void handleToggleAccountSetting({ is_whatsapp_enabled: val })}
               />
             </div>
 
@@ -768,16 +1059,16 @@ function SettingsTab({ user }: { user: Awaited<ReturnType<typeof getCurrentUser>
               </div>
               <Switch
                 aria-label="Enable automated WhatsApp scan alerts"
-                checked={user?.whatsapp_alerts_enabled}
-                disabled={isLoading || !user?.phone_verified_at}
-                onCheckedChange={(val) => void updateAccountSettings({ whatsapp_alerts_enabled: val })}
+                checked={currentUser?.whatsapp_alerts_enabled}
+                disabled={isLoading || !currentUser?.phone_verified_at}
+                onCheckedChange={(val) => void handleToggleAccountSetting({ whatsapp_alerts_enabled: val })}
               />
             </div>
           </div>
         </div>
 
         <div className="space-y-6">
-          {user?.has_password && (
+          {currentUser?.has_password && (
             <form onSubmit={handlePasswordChange} className="rounded-3xl border border-border bg-card p-7 space-y-4">
               <div>
                 <span className="eyebrow">Security</span>
@@ -886,24 +1177,27 @@ function ProfileTab({ user }: { user: Awaited<ReturnType<typeof getCurrentUser>>
 
 // Main Dashboard Page with Tabs
 function DashboardPage() {
-  const { user } = Route.useLoaderData();
+  const { user: initialUser } = Route.useLoaderData();
+  const [currentUser, setCurrentUser] = useState(initialUser);
+  const [activeTab, setActiveTab] = useState("overview");
 
   return (
     <div className="space-y-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <span className="eyebrow">Overview</span>
-          <h1 className="mt-2 text-4xl font-extrabold">Welcome back, {user?.email.split("@")[0] || "pet parent"}.</h1>
+          <h1 className="mt-2 text-4xl font-extrabold">Welcome back, {currentUser?.email.split("@")[0] || "pet parent"}.</h1>
         </div>
         <span className="rounded-full border border-border bg-card px-3 py-1.5 text-xs font-medium text-muted-foreground">
           Live data
         </span>
       </div>
 
-      <Tabs defaultValue="overview" className="w-full">
-        <TabsList className="grid w-full grid-cols-6">
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+        <TabsList className="grid w-full grid-cols-3 sm:grid-cols-7">
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="pets">My pets</TabsTrigger>
+          <TabsTrigger value="tags">Tags</TabsTrigger>
           <TabsTrigger value="scans">Scan history</TabsTrigger>
           <TabsTrigger value="notifications">Notifications</TabsTrigger>
           <TabsTrigger value="settings">Settings</TabsTrigger>
@@ -911,10 +1205,16 @@ function DashboardPage() {
         </TabsList>
 
         <TabsContent value="overview" className="mt-6">
-          <OverviewTab user={user} />
+          <OverviewTab user={currentUser} />
         </TabsContent>
         <TabsContent value="pets" className="mt-6">
           <MyPetsTab />
+        </TabsContent>
+        <TabsContent value="tags" className="mt-6">
+          <TagsTab
+            phoneVerified={Boolean(currentUser?.phone_verified_at)}
+            onGoToSettings={() => setActiveTab("settings")}
+          />
         </TabsContent>
         <TabsContent value="scans" className="mt-6">
           <ScanHistoryTab />
@@ -923,10 +1223,15 @@ function DashboardPage() {
           <NotificationsTab />
         </TabsContent>
         <TabsContent value="settings" className="mt-6">
-          <SettingsTab user={user} />
+          <SettingsTab
+            user={currentUser}
+            onUserUpdated={(updated) => {
+              if (updated) setCurrentUser(updated);
+            }}
+          />
         </TabsContent>
         <TabsContent value="profile" className="mt-6">
-          <ProfileTab user={user} />
+          <ProfileTab user={currentUser} />
         </TabsContent>
       </Tabs>
     </div>

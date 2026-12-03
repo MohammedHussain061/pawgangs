@@ -8,12 +8,12 @@ import { Button } from "@/components/ui/button";
 export const Route = createFileRoute("/about")({
   head: () => ({
     meta: [
-      { title: "Our story â€” Pawgangs" },
+      { title: "Our story — Pawgangs" },
       {
         name: "description",
-        content: "Pawgangs builds smart pet tags that help lost pets get home â€” with privacy and kindness at the centre.",
+        content: "Pawgangs builds smart pet tags that help lost pets get home — with privacy and kindness at the centre.",
       },
-      { property: "og:title", content: "Our story â€” Pawgangs" },
+      { property: "og:title", content: "Our story — Pawgangs" },
       { property: "og:description", content: "Smart pet tags built around privacy, kindness and the way home." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -23,7 +23,7 @@ export const Route = createFileRoute("/about")({
 });
 
 const VALUES = [
-  { icon: Eye, title: "Identification, not surveillance", body: "We help people identify your pet â€” we never track them or you." },
+  { icon: Eye, title: "Identification, not surveillance", body: "We help people identify your pet — we never track them or you." },
   { icon: Heart, title: "Designed for kindness", body: "Every screen is made for a stressed owner and a stranger who wants to help." },
   { icon: Leaf, title: "Built to last", body: "No batteries to replace, no subscriptions, no e-waste every year." },
 ];
@@ -40,7 +40,7 @@ function AboutPage() {
             </h1>
             <p className="mt-6 max-w-lg text-lg leading-relaxed">
               Pawgangs started with a simple question: when a pet gets lost, why is reaching their family still so
-              hard? A name on a tag isnâ€™t enough, and GPS trackers need charging, subscriptions and constant
+              hard? A name on a tag isn’t enough, and GPS trackers need charging, subscriptions and constant
               tracking. We wanted something kinder.
             </p>
           </div>
@@ -55,7 +55,7 @@ function AboutPage() {
         <div className="container-site">
           <div className="mx-auto max-w-3xl text-center">
             <p className="font-serif text-3xl leading-snug text-ink sm:text-4xl">
-              â€œA little tag. A way back home.â€ Itâ€™s more than our tagline â€” itâ€™s the only promise we make.
+              “A little tag. A way back home.” It’s more than our tagline — it’s the only promise we make.
             </p>
           </div>
           <div className="mt-16 grid gap-6 md:grid-cols-3">

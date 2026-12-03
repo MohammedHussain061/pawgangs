@@ -3,7 +3,7 @@
 const FAQS = [
   {
     q: "Does the person who finds my pet need an app?",
-    a: "No. They simply hold their phone near the tag and your pets profile opens in their browser. If their phone doesnâ€™t support NFC, they can type the printed collar ID at Pawgangsâ€™s Find a pet page.",
+    a: "No. They simply hold their phone near the tag and your pet’s profile opens in their browser. If their phone doesn’t support NFC, they can type the printed collar ID at Pawgangs’s Find a pet page.",
   },
   {
     q: "Does Pawgangs track my pet with GPS?",

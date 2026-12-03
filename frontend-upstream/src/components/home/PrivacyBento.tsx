@@ -5,7 +5,7 @@ const CARDS = [
   {
     icon: Bell,
     title: "Instant tap alerts",
-    body: "Know the moment someone opens your petâ€™s profile, wherever you are.",
+    body: "Know the moment someone opens your pet’s profile, wherever you are.",
   },
   {
     icon: MapPin,
@@ -55,7 +55,7 @@ export function PrivacyBento() {
                 <p className="mt-1 text-sm text-muted-foreground">Choose exactly what a finder sees.</p>
                 <div className="mt-4 space-y-2.5">
                   {[
-                    ["Petâ€™s name", true],
+                    ["Pet’s name", true],
                     ["Your phone number", true],
                     ["Home address", false],
                   ].map(([label, on]) => (

@@ -8,12 +8,12 @@ import { COLLAR_SIZES, collars } from "@/lib/catalog";
 export const Route = createFileRoute("/collars/")({
   head: () => ({
     meta: [
-      { title: "Smart collars â€” Pawgangs" },
+      { title: "Smart collars — Pawgangs" },
       {
         name: "description",
         content: "Shop Pawgangs smart collars in powder blue, blush pink and charcoal. Every collar includes an NFC smart tag.",
       },
-      { property: "og:title", content: "Smart collars â€” Pawgangs" },
+      { property: "og:title", content: "Smart collars — Pawgangs" },
       { property: "og:description", content: "Three colours, one promise: a way back home. Every collar includes the Pawgangs smart tag." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -26,7 +26,7 @@ const PERKS = [
   { icon: Package, title: "Smart tag included", body: "Every collar ships with its NFC tag attached." },
   { icon: ShieldCheck, title: "Set up in 2 minutes", body: "Tap the tag with your phone to register." },
   { icon: Truck, title: "Ships across India", body: "Carefully packed and tracked to your door." },
-  { icon: RotateCcw, title: "Easy size exchange", body: "Wrong fit? Weâ€™ll help you swap it." },
+  { icon: RotateCcw, title: "Easy size exchange", body: "Wrong fit? We’ll help you swap it." },
 ];
 
 function CollarsPage() {
@@ -40,7 +40,7 @@ function CollarsPage() {
               Three colours. <span className="font-serif font-normal tracking-[-0.02em] text-coral">One promise.</span>
             </h1>
             <p className="mt-6 max-w-md text-lg text-foreground">
-              Soft, durable collars with the Pawgangs smart tag built in â€” so the people who find your pet can
+              Soft, durable collars with the Pawgangs smart tag built in — so the people who find your pet can
               reach you in seconds.
             </p>
           </div>
@@ -77,7 +77,7 @@ function CollarsPage() {
                 <h2 className="mt-2 text-3xl font-bold">Find the right fit.</h2>
               </div>
               <p className="max-w-sm text-sm text-muted-foreground">
-                Measure around your petâ€™s neck and add two fingersâ€™ width for comfort.
+                Measure around your pet’s neck and add two fingers’ width for comfort.
               </p>
             </div>
             <div className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-4">
