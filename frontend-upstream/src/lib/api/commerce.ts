@@ -123,6 +123,7 @@ export interface OrderResponse {
   total_minor_units: number;
   currency: string;
   shipping_address_snapshot: Record<string, unknown>;
+  tax_inclusive?: boolean | null;
   items: OrderItem[];
   payments?: PaymentRecord[];
   created_at: string;
@@ -260,7 +261,14 @@ export async function clearCart(client: ApiClient = apiClient): Promise<CartResp
 }
 
 export async function listOrders(
-  params?: { limit?: number; offset?: number },
+  params?: {
+    limit?: number;
+    offset?: number;
+    order_status?: string;
+    payment_status?: string;
+    created_after?: string;
+    created_before?: string;
+  },
   client: ApiClient = apiClient,
 ): Promise<OrderListResponse> {
   return client.get<OrderListResponse>("/orders", { params });

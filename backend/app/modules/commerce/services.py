@@ -1,6 +1,8 @@
 """Business logic for Furever commerce: catalogue, cart, orders, inventory, payments, webhooks."""
 
 import hashlib
+import hmac
+import secrets
 import uuid
 from datetime import UTC, datetime
 from typing import Any
@@ -475,13 +477,72 @@ def _ensure_checkout_configured() -> tuple[int, int]:
     return settings.COMMERCE_SHIPPING_MINOR_UNITS, settings.COMMERCE_TAX_BASIS_POINTS
 
 
+def generate_guest_access_token() -> tuple[str, str]:
+    """Generate a high-entropy guest order access token and its SHA-256 hex digest."""
+    raw_token = secrets.token_urlsafe(32)
+    token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+    return raw_token, token_hash
+
+
+def verify_guest_access_token(raw_token: str | None, stored_hash: str | None) -> bool:
+    """Constant-time verification of a guest order access token against its stored SHA-256 hash."""
+    if not raw_token or not stored_hash:
+        return False
+    candidate_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+    return hmac.compare_digest(candidate_hash, stored_hash)
+
+
+def _authorize_order_access(
+    order: Order | None,
+    *,
+    user_id: uuid.UUID | None,
+    guest_token: str | None,
+) -> Order:
+    """Enforce strict authenticated-owner or guest-token authorization for an order."""
+    if order is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Order not found.",
+        )
+
+    if order.user_id is not None:
+        if user_id is None or order.user_id != user_id:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Order not found.",
+            )
+        return order
+
+    # Guest order (user_id is None): require valid order-bound guest access token
+    if not verify_guest_access_token(guest_token, order.guest_access_token_hash):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Order not found.",
+        )
+    return order
+
+
 async def create_order_from_cart(
     db: AsyncSession,
     *,
     user_id: uuid.UUID,
     request: OrderCreateRequest,
 ) -> OrderResponse:
-    """Transactionally convert the user's active cart into an immutable Order."""
+    """Transactionally convert an authenticated user's active cart into an immutable Order."""
+    order_res, _ = await create_order_with_guest_token(
+        db, user_id=user_id, request=request
+    )
+    return order_res
+
+
+async def create_order_with_guest_token(
+    db: AsyncSession,
+    *,
+    user_id: uuid.UUID | None,
+    request: OrderCreateRequest,
+    guest_token: str | None = None,
+) -> tuple[OrderResponse, str | None]:
+    """Transactionally create an authenticated or guest order; returns (OrderResponse, raw_guest_token)."""
     # 1. Idempotency check
     idem_stmt = (
         select(Order)
@@ -490,17 +551,37 @@ async def create_order_from_cart(
     )
     existing_order = (await db.execute(idem_stmt)).scalar_one_or_none()
     if existing_order:
-        if existing_order.user_id != user_id:
+        if existing_order.user_id is not None:
+            if user_id is None or existing_order.user_id != user_id:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="Idempotency key belongs to another request.",
+                )
+            return OrderResponse.model_validate(existing_order, from_attributes=True), None
+        # Guest order idempotent replay requires matching guest token
+        if not verify_guest_access_token(guest_token, existing_order.guest_access_token_hash):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Idempotency key belongs to another request.",
             )
-        return OrderResponse.model_validate(existing_order, from_attributes=True)
+        return OrderResponse.model_validate(existing_order, from_attributes=True), None
 
-    # 2. Enforce active owner under users FOR SHARE FIRST (before locking cart/variants)
-    from app.modules.auth.security import require_active_owner
+    # 2. Enforce active owner under users FOR SHARE FIRST for authenticated orders
+    if user_id is not None:
+        from app.modules.auth.security import require_active_owner
 
-    await require_active_owner(db, user_id)
+        await require_active_owner(db, user_id)
+    else:
+        if request.items is None or not request.items:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Your shopping cart is empty.",
+            )
+        if not request.shipping_address.email:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="Email is required for guest checkout.",
+            )
 
     # 3. Verify commercial rules are configured
     shipping_minor_units, tax_basis_points = _ensure_checkout_configured()
@@ -643,11 +724,24 @@ async def create_order_from_cart(
     now = datetime.now(UTC)
     order_number = f"FUR-{now:%Y%m%d}-{uuid.uuid4().hex[:6].upper()}"
     shipping_snapshot = request.shipping_address.model_dump(mode="json")
+    shipping_snapshot["tax_inclusive"] = tax_inclusive
     if request.payment_preference:
         shipping_snapshot["payment_preference"] = request.payment_preference
 
+    raw_guest_token: str | None = None
+    guest_token_hash: str | None = None
+    guest_email: str | None = None
+    guest_phone: str | None = None
+    if user_id is None:
+        raw_guest_token, guest_token_hash = generate_guest_access_token()
+        guest_email = str(request.shipping_address.email).strip().lower()
+        guest_phone = request.shipping_address.phone
+
     order = Order(
         user_id=user_id,
+        guest_email=guest_email,
+        guest_phone=guest_phone,
+        guest_access_token_hash=guest_token_hash,
         order_number=order_number,
         order_status="pending",
         payment_status="pending",
@@ -670,12 +764,28 @@ async def create_order_from_cart(
     except IntegrityError:
         await db.rollback()
         replay = (await db.execute(idem_stmt)).scalar_one_or_none()
-        if replay and replay.user_id == user_id:
-            return OrderResponse.model_validate(replay, from_attributes=True)
+        if replay and user_id is not None and replay.user_id == user_id:
+            return OrderResponse.model_validate(replay, from_attributes=True), None
         raise
 
     reloaded = (await db.execute(idem_stmt)).scalar_one()
-    return OrderResponse.model_validate(reloaded, from_attributes=True)
+    return OrderResponse.model_validate(reloaded, from_attributes=True), raw_guest_token
+
+
+_VALID_ORDER_STATUSES = frozenset(
+    {"pending", "confirmed", "processing", "shipped", "delivered", "cancelled"}
+)
+_VALID_PAYMENT_STATUSES = frozenset(
+    {
+        "pending",
+        "authorized",
+        "captured",
+        "failed",
+        "cancelled",
+        "partially_refunded",
+        "refunded",
+    }
+)
 
 
 async def list_orders(
@@ -684,17 +794,41 @@ async def list_orders(
     user_id: uuid.UUID,
     limit: int = 20,
     offset: int = 0,
+    order_status: str | None = None,
+    payment_status: str | None = None,
+    created_after: datetime | None = None,
+    created_before: datetime | None = None,
 ) -> tuple[list[OrderResponse], int]:
     """Return paginated orders owned by the authenticated customer."""
-    count_stmt = (
-        select(func.count()).select_from(Order).where(Order.user_id == user_id)
-    )
+    filters = [Order.user_id == user_id]
+    if order_status and order_status.strip():
+        normalized_order_status = order_status.strip().lower()
+        if normalized_order_status not in _VALID_ORDER_STATUSES:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=f"Invalid order_status filter: {order_status}",
+            )
+        filters.append(Order.order_status == normalized_order_status)
+    if payment_status and payment_status.strip():
+        normalized_payment_status = payment_status.strip().lower()
+        if normalized_payment_status not in _VALID_PAYMENT_STATUSES:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=f"Invalid payment_status filter: {payment_status}",
+            )
+        filters.append(Order.payment_status == normalized_payment_status)
+    if created_after is not None:
+        filters.append(Order.created_at >= created_after)
+    if created_before is not None:
+        filters.append(Order.created_at < created_before)
+
+    count_stmt = select(func.count()).select_from(Order).where(*filters)
     total = (await db.execute(count_stmt)).scalar() or 0
 
     stmt = (
         select(Order)
         .options(selectinload(Order.items), selectinload(Order.payments))
-        .where(Order.user_id == user_id)
+        .where(*filters)
         .order_by(Order.created_at.desc())
         .offset(max(0, offset))
         .limit(max(1, min(limit, 100)))
@@ -704,20 +838,23 @@ async def list_orders(
 
 
 async def get_order(
-    db: AsyncSession, *, user_id: uuid.UUID, order_id: uuid.UUID
+    db: AsyncSession,
+    *,
+    user_id: uuid.UUID | None,
+    order_id: uuid.UUID,
+    guest_token: str | None = None,
 ) -> OrderResponse:
-    """Retrieve a single order owned by the authenticated customer."""
+    """Retrieve a single order for its authenticated owner or authorized guest token."""
     stmt = (
         select(Order)
         .options(selectinload(Order.items), selectinload(Order.payments))
-        .where(Order.id == order_id, Order.user_id == user_id)
+        .where(Order.id == order_id)
     )
-    order = (await db.execute(stmt)).scalar_one_or_none()
-    if not order:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Order not found.",
-        )
+    order = _authorize_order_access(
+        (await db.execute(stmt)).scalar_one_or_none(),
+        user_id=user_id,
+        guest_token=guest_token,
+    )
     return OrderResponse.model_validate(order, from_attributes=True)
 
 
@@ -729,22 +866,24 @@ async def get_order(
 async def initiate_order_payment(
     db: AsyncSession,
     *,
-    user_id: uuid.UUID,
+    user_id: uuid.UUID | None,
     order_id: uuid.UUID,
     idempotency_key: str,
     provider: PaymentProvider,
+    guest_token: str | None = None,
 ) -> PaymentInitiateResponse:
-    """Initiate a payment attempt for an owned order using the configured provider."""
-    from app.modules.auth.security import require_active_owner
+    """Initiate a payment attempt for an authorized authenticated or guest order."""
+    if user_id is not None:
+        from app.modules.auth.security import require_active_owner
 
-    await require_active_owner(db, user_id)
-    order_stmt = select(Order).where(Order.id == order_id, Order.user_id == user_id)
-    order = (await db.execute(order_stmt)).scalar_one_or_none()
-    if not order:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Order not found.",
-        )
+        await require_active_owner(db, user_id)
+
+    order_stmt = select(Order).where(Order.id == order_id)
+    order = _authorize_order_access(
+        (await db.execute(order_stmt)).scalar_one_or_none(),
+        user_id=user_id,
+        guest_token=guest_token,
+    )
 
     if order.payment_status in {"captured", "refunded", "partially_refunded"} or order.order_status == "cancelled":
         raise HTTPException(
@@ -800,15 +939,19 @@ async def initiate_order_payment(
 
 
 async def list_order_payments(
-    db: AsyncSession, *, user_id: uuid.UUID, order_id: uuid.UUID
+    db: AsyncSession,
+    *,
+    user_id: uuid.UUID | None,
+    order_id: uuid.UUID,
+    guest_token: str | None = None,
 ) -> list[PaymentResponse]:
-    """List payment attempts for an order owned by the authenticated user."""
-    order_stmt = select(Order.id).where(Order.id == order_id, Order.user_id == user_id)
-    if not (await db.execute(order_stmt)).scalar_one_or_none():
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Order not found.",
-        )
+    """List payment attempts for an authorized authenticated or guest order."""
+    order_stmt = select(Order).where(Order.id == order_id)
+    _authorize_order_access(
+        (await db.execute(order_stmt)).scalar_one_or_none(),
+        user_id=user_id,
+        guest_token=guest_token,
+    )
 
     pay_stmt = (
         select(Payment)
@@ -845,28 +988,29 @@ def get_commerce_config(provider: PaymentProvider) -> CommerceConfigResponse:
 async def verify_order_payment(
     db: AsyncSession,
     *,
-    user_id: uuid.UUID,
+    user_id: uuid.UUID | None,
     order_id: uuid.UUID,
     request: PaymentVerifyRequest,
     provider: PaymentProvider,
+    guest_token: str | None = None,
 ) -> PaymentVerifyResponse:
     """Verify Razorpay signature (or local mock outcome) and reconcile order/payment status."""
-    from app.modules.auth.security import require_active_owner
+    if user_id is not None:
+        from app.modules.auth.security import require_active_owner
 
-    await require_active_owner(db, user_id)
+        await require_active_owner(db, user_id)
 
     order_stmt = (
         select(Order)
         .options(selectinload(Order.items), selectinload(Order.payments))
-        .where(Order.id == order_id, Order.user_id == user_id)
+        .where(Order.id == order_id)
         .with_for_update()
     )
-    order = (await db.execute(order_stmt)).scalar_one_or_none()
-    if not order:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Order not found.",
-        )
+    order = _authorize_order_access(
+        (await db.execute(order_stmt)).scalar_one_or_none(),
+        user_id=user_id,
+        guest_token=guest_token,
+    )
 
     pay_stmt = (
         select(Payment)
@@ -949,7 +1093,8 @@ async def verify_order_payment(
         order.payment_status = "captured"
         if order.order_status == "pending":
             order.order_status = "confirmed"
-        await _clear_user_active_cart(db, user_id)
+        if user_id is not None:
+            await _clear_user_active_cart(db, user_id)
         await db.commit()
         await db.refresh(order)
         await db.refresh(payment)
@@ -1009,7 +1154,8 @@ async def verify_order_payment(
         order.payment_status = "captured"
         if order.order_status == "pending":
             order.order_status = "confirmed"
-        await _clear_user_active_cart(db, user_id)
+        if user_id is not None:
+            await _clear_user_active_cart(db, user_id)
         verified = True
     elif details.status == "authorized":
         payment.payment_status = "authorized"
@@ -1119,10 +1265,10 @@ async def process_payment_webhook(
     if event.provider_payment_id and not payment.provider_payment_id:
         payment.provider_payment_id = event.provider_payment_id
 
-    # Idempotent / out-of-order handling (e.g. payment.authorized arriving after payment.captured)
+    # Idempotent / out-of-order handling (e.g. stale authorized/failed/cancelled arriving after captured)
     if payment.payment_status == event.target_payment_status or (
         payment.payment_status == "captured"
-        and event.target_payment_status == "authorized"
+        and event.target_payment_status in {"authorized", "failed", "cancelled"}
     ):
         webhook_row.processing_status = "ignored"
         webhook_row.processed_at = datetime.now(UTC)

@@ -102,10 +102,13 @@ describe("LastScanMap", () => {
     expect(canvas.className).toContain("w-full");
     expect(canvas.className).toContain("h-48");
     expect(canvas.className).toContain("sm:h-56");
-    expect(screen.getByText(/5 km privacy radius/i)).toBeTruthy();
+    expect(screen.getAllByText(/approximately 5 km/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByTestId("last-scan-map-provider").textContent).toBe(
+      "Google Maps",
+    );
   });
 
-  it("enforces at least a 5000m privacy radius even if backend radius is smaller", async () => {
+  it("renders actual backend uncertainty radius when larger than 5000m (e.g. 7500m -> approximately 7.5 km)", async () => {
     const circleCtor = vi.fn().mockImplementation(function () {
       return { getBounds: () => undefined, setMap: vi.fn() };
     });
@@ -126,7 +129,7 @@ describe("LastScanMap", () => {
     render(
       <LastScanMap
         petName="Milo"
-        scan={{ ...SHARED_SCAN, uncertainty_radius_meters: 500 }}
+        scan={{ ...SHARED_SCAN, uncertainty_radius_meters: 7500 }}
         apiKeyOverride="test-browser-key"
       />,
     );
@@ -134,10 +137,89 @@ describe("LastScanMap", () => {
     await waitFor(() => {
       expect(circleCtor).toHaveBeenCalledTimes(1);
     });
-    expect(circleCtor.mock.calls[0]?.[0]?.radius).toBe(5000);
+    expect(circleCtor.mock.calls[0]?.[0]?.radius).toBe(7500);
+    expect(screen.getAllByText(/approximately 7\.5 km/i).length).toBeGreaterThanOrEqual(1);
   });
 
-  it("renders unavailable-location state when location is not shared", () => {
+  it("uses AdvancedMarkerElement when mapIdOverride and importLibrary are available", async () => {
+    const advancedCtor = vi.fn().mockImplementation(function () {
+      return { map: null };
+    });
+    const fallbackMarkerCtor = vi.fn();
+
+    window.google = {
+      maps: {
+        Map: vi.fn().mockImplementation(function () {
+          return {};
+        }) as never,
+        Marker: fallbackMarkerCtor as never,
+        Circle: vi.fn().mockImplementation(function () {
+          return { getBounds: () => undefined, setMap: vi.fn() };
+        }) as never,
+        importLibrary: vi.fn().mockResolvedValue({
+          AdvancedMarkerElement: advancedCtor,
+        }),
+        MapTypeId: { ROADMAP: "roadmap" },
+      },
+    };
+
+    render(
+      <LastScanMap
+        petName="Milo"
+        scan={SHARED_SCAN}
+        apiKeyOverride="test-browser-key"
+        mapIdOverride="test-map-id"
+      />,
+    );
+
+    await waitFor(() => {
+      expect(advancedCtor).toHaveBeenCalledTimes(1);
+    });
+    expect(fallbackMarkerCtor).not.toHaveBeenCalled();
+  });
+
+  it("rejects radius below 5000m and invalid coordinates without manufacturing a location", () => {
+    const mapCtor = vi.fn();
+    window.google = {
+      maps: {
+        Map: mapCtor as never,
+        Marker: vi.fn() as never,
+        Circle: vi.fn() as never,
+      },
+    };
+
+    const { rerender } = render(
+      <LastScanMap
+        petName="Milo"
+        scan={{ ...SHARED_SCAN, uncertainty_radius_meters: 500 }}
+        apiKeyOverride="test-browser-key"
+      />,
+    );
+
+    expect(screen.getByTestId("last-scan-map-invalid-data")).toBeTruthy();
+    expect(mapCtor).not.toHaveBeenCalled();
+
+    rerender(
+      <LastScanMap
+        petName="Milo"
+        scan={{ ...SHARED_SCAN, uncertainty_radius_meters: Number.NaN }}
+        apiKeyOverride="test-browser-key"
+      />,
+    );
+    expect(screen.getByTestId("last-scan-map-invalid-data")).toBeTruthy();
+
+    rerender(
+      <LastScanMap
+        petName="Milo"
+        scan={{ ...SHARED_SCAN, generalized_latitude: 999 }}
+        apiKeyOverride="test-browser-key"
+      />,
+    );
+    expect(screen.getByTestId("last-scan-map-invalid-data")).toBeTruthy();
+    expect(mapCtor).not.toHaveBeenCalled();
+  });
+
+  it("renders unavailable-location state with scan timestamp when consent is denied", () => {
     const mapCtor = vi.fn();
     window.google = {
       maps: {
@@ -163,15 +245,103 @@ describe("LastScanMap", () => {
     );
 
     expect(screen.getByTestId("last-scan-map-unavailable")).toBeTruthy();
+    expect(screen.getByText(/Location not shared for this scan/i)).toBeTruthy();
+    expect(screen.getByText(/Latest scan:/i)).toBeTruthy();
     expect(mapCtor).not.toHaveBeenCalled();
   });
 
-  it("renders error state with coarse area fallback when API key is missing", async () => {
+  it("renders empty state when no scan history exists for the pet", () => {
+    render(
+      <LastScanMap
+        petName="Milo"
+        scan={{
+          pet_id: "pet-1",
+          scan_id: null,
+          tag_id: null,
+          scanned_at: null,
+          location_shared: false,
+          location_unavailable: true,
+          coarse_area: null,
+          generalized_latitude: null,
+          generalized_longitude: null,
+          uncertainty_radius_meters: null,
+          location_provenance: "none",
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId("last-scan-map-empty")).toBeTruthy();
+    expect(screen.getByText(/No scan history yet/i)).toBeTruthy();
+  });
+
+  it("renders API error state with retry action", () => {
+    const onRetry = vi.fn();
+    render(
+      <LastScanMap
+        petName="Milo"
+        scan={null}
+        error="Network timeout"
+        onRetry={onRetry}
+      />,
+    );
+
+    expect(screen.getByTestId("last-scan-map-api-error")).toBeTruthy();
+    expect(screen.getByText("Network timeout")).toBeTruthy();
+    screen.getByRole("button", { name: /Retry/i }).click();
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
+  it("falls back to Leaflet when Google Maps key is missing and displays fallback notice", async () => {
+    const mapInstance = {
+      setView: vi.fn(),
+      fitBounds: vi.fn(),
+      remove: vi.fn(),
+    };
+    const circleBounds = { isBounds: true };
+    const leafletLoader = vi.fn().mockResolvedValue({
+      map: vi.fn().mockReturnValue(mapInstance),
+      tileLayer: vi.fn().mockReturnValue({ addTo: vi.fn() }),
+      circle: vi.fn().mockReturnValue({
+        addTo: vi.fn().mockReturnThis(),
+        getBounds: vi.fn().mockReturnValue(circleBounds),
+        remove: vi.fn(),
+      }),
+      circleMarker: vi.fn().mockReturnValue({
+        addTo: vi.fn().mockReturnThis(),
+        remove: vi.fn(),
+      }),
+    });
+
     render(
       <LastScanMap
         petName="Milo"
         scan={SHARED_SCAN}
         apiKeyOverride={null}
+        leafletLoaderOverride={leafletLoader}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId("last-scan-map-provider").textContent).toBe(
+        "OpenStreetMap",
+      );
+    });
+    expect(screen.getByTestId("last-scan-map-fallback-notice")).toBeTruthy();
+    expect(mapInstance.fitBounds).toHaveBeenCalledWith(circleBounds, {
+      padding: [24, 24],
+      maxZoom: 13,
+    });
+  });
+
+  it("renders error state with coarse area fallback when both providers fail", async () => {
+    render(
+      <LastScanMap
+        petName="Milo"
+        scan={SHARED_SCAN}
+        apiKeyOverride={null}
+        leafletLoaderOverride={vi
+          .fn()
+          .mockRejectedValue(new Error("Leaflet failed"))}
       />,
     );
 

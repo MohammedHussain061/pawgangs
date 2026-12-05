@@ -28,6 +28,24 @@ export function isValidCoordinatePair(
   return lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
 }
 
+export function isValidUncertaintyRadius(radius: unknown): radius is number {
+  return (
+    typeof radius === "number" &&
+    Number.isFinite(radius) &&
+    radius >= MIN_PRIVACY_RADIUS_METERS
+  );
+}
+
+export function formatUncertaintyRadiusKm(radiusMeters: number): string {
+  const km = radiusMeters / 1000;
+  // Never round down below actual backend uncertainty radius
+  const ceiledTenths = Math.ceil(km * 10 - 1e-9) / 10;
+  const formatted = Number.isInteger(ceiledTenths)
+    ? String(ceiledTenths)
+    : ceiledTenths.toFixed(1).replace(/\.0$/, "");
+  return `approximately ${formatted} km`;
+}
+
 export function getPrivacyRadiusMeters(radius?: number | null): number {
   if (typeof radius !== "number" || !Number.isFinite(radius)) {
     return MIN_PRIVACY_RADIUS_METERS;

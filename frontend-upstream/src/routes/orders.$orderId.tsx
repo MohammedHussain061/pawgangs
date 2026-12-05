@@ -1,17 +1,14 @@
-import { createFileRoute, Link, notFound, redirect } from "@tanstack/react-router";
-import { AlertCircle, ChevronDown, ChevronUp, Loader2, Package, ShieldCheck, Truck } from "lucide-react";
+import { useState } from "react";
+import { createFileRoute, Link, notFound } from "@tanstack/react-router";
+import { AlertCircle, ChevronDown, Loader2, Package, RotateCcw, ShieldCheck, Truck } from "lucide-react";
+import { toast } from "sonner";
+import { reorderItemsToCart } from "@/components/dashboard/MyOrdersPanel";
 import { Button } from "@/components/ui/button";
 import { SiteLayout } from "@/components/site/SiteLayout";
 import { formatMinorCurrency, getOrder, listOrders, type OrderResponse } from "@/lib/api";
 
 export const Route = createFileRoute("/orders/$orderId")({
   ssr: false,
-  beforeLoad: async () => {
-    const user = await (await import("@/lib/api")).getCurrentUser();
-    if (!user) {
-      throw redirect({ to: "/sign-in" });
-    }
-  },
   loader: async ({ params }) => {
     try {
       const order = await getOrder(params.orderId);
@@ -50,6 +47,29 @@ export const Route = createFileRoute("/orders/$orderId")({
 
 function OrderDetailPage() {
   const { order } = Route.useLoaderData();
+  return <OrderDetailView order={order} />;
+}
+
+export function OrderDetailView({ order }: { order: OrderResponse }) {
+  const [reordering, setReordering] = useState(false);
+
+  async function handleReorder() {
+    setReordering(true);
+    try {
+      const { addedCount, unavailableItems } = await reorderItemsToCart(order);
+      if (addedCount > 0 && unavailableItems.length === 0) {
+        toast.success("Items added to cart at current prices");
+      } else if (addedCount > 0) {
+        toast.warning(`Added available items. Unavailable: ${unavailableItems.join(", ")}`);
+      } else {
+        toast.error("None of the items from this order are currently available.");
+      }
+    } catch {
+      toast.error("Could not check product availability for reorder.");
+    } finally {
+      setReordering(false);
+    }
+  }
 
   const getStatusBadge = (status: string) => {
     const variants: Record<string, string> = {
@@ -78,9 +98,15 @@ function OrderDetailPage() {
   return (
     <SiteLayout>
       <div className="container-site py-8 lg:py-12">
-        <Link to="/dashboard" className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-ink mb-8">
-          <ChevronDown className="size-4" /> Back to orders
-        </Link>
+        <div className="mb-8 flex flex-wrap items-center justify-between gap-3">
+          <Link to="/orders" className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-ink">
+            <ChevronDown className="size-4 rotate-90" /> Back to orders
+          </Link>
+          <Button variant="outline" size="sm" disabled={reordering} onClick={() => void handleReorder()}>
+            {reordering ? <Loader2 className="size-3.5 animate-spin" /> : <RotateCcw className="size-3.5" />}
+            Reorder
+          </Button>
+        </div>
 
         <div className="grid gap-8 lg:grid-cols-[1fr_400px]">
           <div className="space-y-6">
@@ -103,9 +129,12 @@ function OrderDetailPage() {
               <h2 className="text-xl font-bold">Items</h2>
               <ul className="divide-y divide-border">
                 {order.items.map((item) => (
-                  <li key={item.id} className="py-4 flex gap-4">
-                    <div className="size-16 rounded-xl bg-muted flex-shrink-0">
-                      <Package className="size-8 mx-auto text-muted-foreground" />
+                  <li key={item.id} className="flex items-center gap-4 py-4">
+                    <div
+                      className="grid size-16 shrink-0 place-items-center rounded-xl bg-muted text-muted-foreground"
+                      data-testid="order-item-icon-box"
+                    >
+                      <Package className="size-7" aria-hidden="true" />
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="font-medium text-foreground truncate">{item.product_name_snapshot}</p>
@@ -153,36 +182,88 @@ function OrderDetailPage() {
           </div>
 
           <div className="lg:sticky lg:top-24 lg:self-start space-y-6">
-            <div className="rounded-3xl border border-border bg-card p-6">
+            <div className="rounded-3xl border border-border bg-card p-6" data-testid="order-summary-card">
               <h2 className="text-xl font-bold">Order summary</h2>
-              <dl className="mt-4 space-y-3 text-sm">
-                <div className="flex justify-between">
-                  <dt className="text-muted-foreground">Subtotal</dt>
-                  <dd className="font-medium text-ink">{formatMinorCurrency(order.subtotal_minor_units, order.currency)}</dd>
-                </div>
-                {order.shipping_minor_units > 0 && (
-                  <div className="flex justify-between">
-                    <dt className="text-muted-foreground">Shipping</dt>
-                    <dd className="font-medium text-ink">{formatMinorCurrency(order.shipping_minor_units, order.currency)}</dd>
-                  </div>
-                )}
-                {order.discount_minor_units > 0 && (
-                  <div className="flex justify-between text-success">
-                    <dt className="text-muted-foreground">Discount</dt>
-                    <dd className="font-medium">−{formatMinorCurrency(order.discount_minor_units, order.currency)}</dd>
-                  </div>
-                )}
-                {order.tax_minor_units > 0 && (
-                  <div className="flex justify-between">
-                    <dt className="text-muted-foreground">Tax</dt>
-                    <dd className="font-medium text-ink">{formatMinorCurrency(order.tax_minor_units, order.currency)}</dd>
-                  </div>
-                )}
-                <div className="border-t border-border pt-3 flex justify-between text-base font-bold text-ink">
-                  <dt>Total</dt>
-                  <dd>{formatMinorCurrency(order.total_minor_units, order.currency)}</dd>
-                </div>
-              </dl>
+              {(() => {
+                const snapshotFlag = order.shipping_address_snapshot?.["tax_inclusive"];
+                const inclusiveTotal =
+                  order.subtotal_minor_units +
+                  order.shipping_minor_units -
+                  order.discount_minor_units;
+                const isTaxInclusive =
+                  typeof order.tax_inclusive === "boolean"
+                    ? order.tax_inclusive
+                    : typeof snapshotFlag === "boolean"
+                      ? snapshotFlag
+                      : order.tax_minor_units > 0 &&
+                        order.total_minor_units === inclusiveTotal;
+                const taxableBaseMinor = Math.max(
+                  0,
+                  order.subtotal_minor_units - order.tax_minor_units,
+                );
+
+                return (
+                  <dl className="mt-4 space-y-3 text-sm">
+                    {isTaxInclusive && order.tax_minor_units > 0 ? (
+                      <>
+                        <div className="flex justify-between">
+                          <dt className="text-muted-foreground">Subtotal (before tax)</dt>
+                          <dd className="font-medium text-ink">
+                            {formatMinorCurrency(taxableBaseMinor, order.currency)}
+                          </dd>
+                        </div>
+                        <div className="flex justify-between">
+                          <dt className="text-muted-foreground">Tax (included)</dt>
+                          <dd className="font-medium text-ink">
+                            {formatMinorCurrency(order.tax_minor_units, order.currency)}
+                          </dd>
+                        </div>
+                        <div className="flex justify-between">
+                          <dt className="text-muted-foreground">Subtotal (incl. tax)</dt>
+                          <dd className="font-medium text-ink">
+                            {formatMinorCurrency(order.subtotal_minor_units, order.currency)}
+                          </dd>
+                        </div>
+                      </>
+                    ) : (
+                      <div className="flex justify-between">
+                        <dt className="text-muted-foreground">Subtotal</dt>
+                        <dd className="font-medium text-ink">
+                          {formatMinorCurrency(order.subtotal_minor_units, order.currency)}
+                        </dd>
+                      </div>
+                    )}
+                    {order.discount_minor_units > 0 && (
+                      <div className="flex justify-between text-success">
+                        <dt className="text-muted-foreground">Discount</dt>
+                        <dd className="font-medium">
+                          −{formatMinorCurrency(order.discount_minor_units, order.currency)}
+                        </dd>
+                      </div>
+                    )}
+                    {order.shipping_minor_units > 0 && (
+                      <div className="flex justify-between">
+                        <dt className="text-muted-foreground">Shipping</dt>
+                        <dd className="font-medium text-ink">
+                          {formatMinorCurrency(order.shipping_minor_units, order.currency)}
+                        </dd>
+                      </div>
+                    )}
+                    {!isTaxInclusive && order.tax_minor_units > 0 && (
+                      <div className="flex justify-between">
+                        <dt className="text-muted-foreground">Tax</dt>
+                        <dd className="font-medium text-ink">
+                          {formatMinorCurrency(order.tax_minor_units, order.currency)}
+                        </dd>
+                      </div>
+                    )}
+                    <div className="border-t border-border pt-3 flex justify-between text-base font-bold text-ink">
+                      <dt>Total</dt>
+                      <dd>{formatMinorCurrency(order.total_minor_units, order.currency)}</dd>
+                    </div>
+                  </dl>
+                );
+              })()}
             </div>
 
             <div className="rounded-3xl border border-border bg-card p-6 space-y-3">

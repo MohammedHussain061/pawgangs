@@ -14,11 +14,23 @@ import { Route as AboutRouteImport } from './routes/about'
 import { Route as CheckoutRouteImport } from './routes/checkout'
 import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as FindRouteImport } from './routes/find'
+import { Route as OrderCancelledRouteImport } from './routes/order-cancelled'
+import { Route as OrderFailedRouteImport } from './routes/order-failed'
+import { Route as OrderPlacedRouteImport } from './routes/order-placed'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as CollarsIndexRouteImport } from './routes/collars.index'
 import { Route as CollarsSlugRouteImport } from './routes/collars.$slug'
+import { Route as DashboardIndexRouteImport } from './routes/dashboard.index'
+import { Route as DashboardNotificationsRouteImport } from './routes/dashboard.notifications'
+import { Route as DashboardOrdersRouteImport } from './routes/dashboard.orders'
+import { Route as DashboardPetsRouteImport } from './routes/dashboard.pets'
+import { Route as DashboardProfileRouteImport } from './routes/dashboard.profile'
+import { Route as DashboardScansRouteImport } from './routes/dashboard.scans'
+import { Route as DashboardSettingsRouteImport } from './routes/dashboard.settings'
+import { Route as DashboardTagsRouteImport } from './routes/dashboard.tags'
+import { Route as OrdersIndexRouteImport } from './routes/orders.index'
 import { Route as OrdersOrderIdRouteImport } from './routes/orders.$orderId'
 import { Route as TagSerialRouteImport } from './routes/tag.$serial'
 
@@ -47,6 +59,21 @@ const FindRoute = FindRouteImport.update({
   path: '/find',
   getParentRoute: () => rootRouteImport,
 } as any)
+const OrderCancelledRoute = OrderCancelledRouteImport.update({
+  id: '/order-cancelled',
+  path: '/order-cancelled',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OrderFailedRoute = OrderFailedRouteImport.update({
+  id: '/order-failed',
+  path: '/order-failed',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OrderPlacedRoute = OrderPlacedRouteImport.update({
+  id: '/order-placed',
+  path: '/order-placed',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PrivacyRoute = PrivacyRouteImport.update({
   id: '/privacy',
   path: '/privacy',
@@ -72,6 +99,51 @@ const CollarsSlugRoute = CollarsSlugRouteImport.update({
   path: '/collars/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DashboardIndexRoute = DashboardIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => DashboardRoute,
+} as any)
+const DashboardNotificationsRoute = DashboardNotificationsRouteImport.update({
+  id: '/notifications',
+  path: '/notifications',
+  getParentRoute: () => DashboardRoute,
+} as any)
+const DashboardOrdersRoute = DashboardOrdersRouteImport.update({
+  id: '/orders',
+  path: '/orders',
+  getParentRoute: () => DashboardRoute,
+} as any)
+const DashboardPetsRoute = DashboardPetsRouteImport.update({
+  id: '/pets',
+  path: '/pets',
+  getParentRoute: () => DashboardRoute,
+} as any)
+const DashboardProfileRoute = DashboardProfileRouteImport.update({
+  id: '/profile',
+  path: '/profile',
+  getParentRoute: () => DashboardRoute,
+} as any)
+const DashboardScansRoute = DashboardScansRouteImport.update({
+  id: '/scans',
+  path: '/scans',
+  getParentRoute: () => DashboardRoute,
+} as any)
+const DashboardSettingsRoute = DashboardSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => DashboardRoute,
+} as any)
+const DashboardTagsRoute = DashboardTagsRouteImport.update({
+  id: '/tags',
+  path: '/tags',
+  getParentRoute: () => DashboardRoute,
+} as any)
+const OrdersIndexRoute = OrdersIndexRouteImport.update({
+  id: '/orders/',
+  path: '/orders/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const OrdersOrderIdRoute = OrdersOrderIdRouteImport.update({
   id: '/orders/$orderId',
   path: '/orders/$orderId',
@@ -87,44 +159,79 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
   '/checkout': typeof CheckoutRoute
-  '/dashboard': typeof DashboardRoute
+  '/dashboard': typeof DashboardRouteWithChildren
   '/find': typeof FindRoute
+  '/order-cancelled': typeof OrderCancelledRoute
+  '/order-failed': typeof OrderFailedRoute
+  '/order-placed': typeof OrderPlacedRoute
   '/privacy': typeof PrivacyRoute
   '/sign-in': typeof SignInRoute
   '/terms': typeof TermsRoute
   '/collars/$slug': typeof CollarsSlugRoute
+  '/dashboard/notifications': typeof DashboardNotificationsRoute
+  '/dashboard/orders': typeof DashboardOrdersRoute
+  '/dashboard/pets': typeof DashboardPetsRoute
+  '/dashboard/profile': typeof DashboardProfileRoute
+  '/dashboard/scans': typeof DashboardScansRoute
+  '/dashboard/settings': typeof DashboardSettingsRoute
+  '/dashboard/tags': typeof DashboardTagsRoute
   '/orders/$orderId': typeof OrdersOrderIdRoute
   '/tag/$serial': typeof TagSerialRoute
   '/collars/': typeof CollarsIndexRoute
+  '/dashboard/': typeof DashboardIndexRoute
+  '/orders/': typeof OrdersIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
   '/checkout': typeof CheckoutRoute
-  '/dashboard': typeof DashboardRoute
   '/find': typeof FindRoute
+  '/order-cancelled': typeof OrderCancelledRoute
+  '/order-failed': typeof OrderFailedRoute
+  '/order-placed': typeof OrderPlacedRoute
   '/privacy': typeof PrivacyRoute
   '/sign-in': typeof SignInRoute
   '/terms': typeof TermsRoute
   '/collars/$slug': typeof CollarsSlugRoute
+  '/dashboard/notifications': typeof DashboardNotificationsRoute
+  '/dashboard/orders': typeof DashboardOrdersRoute
+  '/dashboard/pets': typeof DashboardPetsRoute
+  '/dashboard/profile': typeof DashboardProfileRoute
+  '/dashboard/scans': typeof DashboardScansRoute
+  '/dashboard/settings': typeof DashboardSettingsRoute
+  '/dashboard/tags': typeof DashboardTagsRoute
   '/orders/$orderId': typeof OrdersOrderIdRoute
   '/tag/$serial': typeof TagSerialRoute
   '/collars': typeof CollarsIndexRoute
+  '/dashboard': typeof DashboardIndexRoute
+  '/orders': typeof OrdersIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
   '/checkout': typeof CheckoutRoute
-  '/dashboard': typeof DashboardRoute
+  '/dashboard': typeof DashboardRouteWithChildren
   '/find': typeof FindRoute
+  '/order-cancelled': typeof OrderCancelledRoute
+  '/order-failed': typeof OrderFailedRoute
+  '/order-placed': typeof OrderPlacedRoute
   '/privacy': typeof PrivacyRoute
   '/sign-in': typeof SignInRoute
   '/terms': typeof TermsRoute
   '/collars/$slug': typeof CollarsSlugRoute
+  '/dashboard/notifications': typeof DashboardNotificationsRoute
+  '/dashboard/orders': typeof DashboardOrdersRoute
+  '/dashboard/pets': typeof DashboardPetsRoute
+  '/dashboard/profile': typeof DashboardProfileRoute
+  '/dashboard/scans': typeof DashboardScansRoute
+  '/dashboard/settings': typeof DashboardSettingsRoute
+  '/dashboard/tags': typeof DashboardTagsRoute
   '/orders/$orderId': typeof OrdersOrderIdRoute
   '/tag/$serial': typeof TagSerialRoute
   '/collars/': typeof CollarsIndexRoute
+  '/dashboard/': typeof DashboardIndexRoute
+  '/orders/': typeof OrdersIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -134,27 +241,50 @@ export interface FileRouteTypes {
     | '/checkout'
     | '/dashboard'
     | '/find'
+    | '/order-cancelled'
+    | '/order-failed'
+    | '/order-placed'
     | '/privacy'
     | '/sign-in'
     | '/terms'
     | '/collars/$slug'
+    | '/dashboard/notifications'
+    | '/dashboard/orders'
+    | '/dashboard/pets'
+    | '/dashboard/profile'
+    | '/dashboard/scans'
+    | '/dashboard/settings'
+    | '/dashboard/tags'
     | '/orders/$orderId'
     | '/tag/$serial'
     | '/collars/'
+    | '/dashboard/'
+    | '/orders/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/about'
     | '/checkout'
-    | '/dashboard'
     | '/find'
+    | '/order-cancelled'
+    | '/order-failed'
+    | '/order-placed'
     | '/privacy'
     | '/sign-in'
     | '/terms'
     | '/collars/$slug'
+    | '/dashboard/notifications'
+    | '/dashboard/orders'
+    | '/dashboard/pets'
+    | '/dashboard/profile'
+    | '/dashboard/scans'
+    | '/dashboard/settings'
+    | '/dashboard/tags'
     | '/orders/$orderId'
     | '/tag/$serial'
     | '/collars'
+    | '/dashboard'
+    | '/orders'
   id:
     | '__root__'
     | '/'
@@ -162,21 +292,36 @@ export interface FileRouteTypes {
     | '/checkout'
     | '/dashboard'
     | '/find'
+    | '/order-cancelled'
+    | '/order-failed'
+    | '/order-placed'
     | '/privacy'
     | '/sign-in'
     | '/terms'
     | '/collars/$slug'
+    | '/dashboard/notifications'
+    | '/dashboard/orders'
+    | '/dashboard/pets'
+    | '/dashboard/profile'
+    | '/dashboard/scans'
+    | '/dashboard/settings'
+    | '/dashboard/tags'
     | '/orders/$orderId'
     | '/tag/$serial'
     | '/collars/'
+    | '/dashboard/'
+    | '/orders/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AboutRoute: typeof AboutRoute
   CheckoutRoute: typeof CheckoutRoute
-  DashboardRoute: typeof DashboardRoute
+  DashboardRoute: typeof DashboardRouteWithChildren
   FindRoute: typeof FindRoute
+  OrderCancelledRoute: typeof OrderCancelledRoute
+  OrderFailedRoute: typeof OrderFailedRoute
+  OrderPlacedRoute: typeof OrderPlacedRoute
   PrivacyRoute: typeof PrivacyRoute
   SignInRoute: typeof SignInRoute
   TermsRoute: typeof TermsRoute
@@ -184,6 +329,7 @@ export interface RootRouteChildren {
   OrdersOrderIdRoute: typeof OrdersOrderIdRoute
   TagSerialRoute: typeof TagSerialRoute
   CollarsIndexRoute: typeof CollarsIndexRoute
+  OrdersIndexRoute: typeof OrdersIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -223,6 +369,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof FindRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/order-cancelled': {
+      id: '/order-cancelled'
+      path: '/order-cancelled'
+      fullPath: '/order-cancelled'
+      preLoaderRoute: typeof OrderCancelledRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/order-failed': {
+      id: '/order-failed'
+      path: '/order-failed'
+      fullPath: '/order-failed'
+      preLoaderRoute: typeof OrderFailedRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/order-placed': {
+      id: '/order-placed'
+      path: '/order-placed'
+      fullPath: '/order-placed'
+      preLoaderRoute: typeof OrderPlacedRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/privacy': {
       id: '/privacy'
       path: '/privacy'
@@ -258,6 +425,69 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CollarsSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/dashboard/': {
+      id: '/dashboard/'
+      path: '/'
+      fullPath: '/dashboard/'
+      preLoaderRoute: typeof DashboardIndexRouteImport
+      parentRoute: typeof DashboardRoute
+    }
+    '/dashboard/notifications': {
+      id: '/dashboard/notifications'
+      path: '/notifications'
+      fullPath: '/dashboard/notifications'
+      preLoaderRoute: typeof DashboardNotificationsRouteImport
+      parentRoute: typeof DashboardRoute
+    }
+    '/dashboard/orders': {
+      id: '/dashboard/orders'
+      path: '/orders'
+      fullPath: '/dashboard/orders'
+      preLoaderRoute: typeof DashboardOrdersRouteImport
+      parentRoute: typeof DashboardRoute
+    }
+    '/dashboard/pets': {
+      id: '/dashboard/pets'
+      path: '/pets'
+      fullPath: '/dashboard/pets'
+      preLoaderRoute: typeof DashboardPetsRouteImport
+      parentRoute: typeof DashboardRoute
+    }
+    '/dashboard/profile': {
+      id: '/dashboard/profile'
+      path: '/profile'
+      fullPath: '/dashboard/profile'
+      preLoaderRoute: typeof DashboardProfileRouteImport
+      parentRoute: typeof DashboardRoute
+    }
+    '/dashboard/scans': {
+      id: '/dashboard/scans'
+      path: '/scans'
+      fullPath: '/dashboard/scans'
+      preLoaderRoute: typeof DashboardScansRouteImport
+      parentRoute: typeof DashboardRoute
+    }
+    '/dashboard/settings': {
+      id: '/dashboard/settings'
+      path: '/settings'
+      fullPath: '/dashboard/settings'
+      preLoaderRoute: typeof DashboardSettingsRouteImport
+      parentRoute: typeof DashboardRoute
+    }
+    '/dashboard/tags': {
+      id: '/dashboard/tags'
+      path: '/tags'
+      fullPath: '/dashboard/tags'
+      preLoaderRoute: typeof DashboardTagsRouteImport
+      parentRoute: typeof DashboardRoute
+    }
+    '/orders/': {
+      id: '/orders/'
+      path: '/orders'
+      fullPath: '/orders/'
+      preLoaderRoute: typeof OrdersIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/orders/$orderId': {
       id: '/orders/$orderId'
       path: '/orders/$orderId'
@@ -275,12 +505,41 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface DashboardRouteChildren {
+  DashboardNotificationsRoute: typeof DashboardNotificationsRoute
+  DashboardOrdersRoute: typeof DashboardOrdersRoute
+  DashboardPetsRoute: typeof DashboardPetsRoute
+  DashboardProfileRoute: typeof DashboardProfileRoute
+  DashboardScansRoute: typeof DashboardScansRoute
+  DashboardSettingsRoute: typeof DashboardSettingsRoute
+  DashboardTagsRoute: typeof DashboardTagsRoute
+  DashboardIndexRoute: typeof DashboardIndexRoute
+}
+
+const DashboardRouteChildren: DashboardRouteChildren = {
+  DashboardNotificationsRoute: DashboardNotificationsRoute,
+  DashboardOrdersRoute: DashboardOrdersRoute,
+  DashboardPetsRoute: DashboardPetsRoute,
+  DashboardProfileRoute: DashboardProfileRoute,
+  DashboardScansRoute: DashboardScansRoute,
+  DashboardSettingsRoute: DashboardSettingsRoute,
+  DashboardTagsRoute: DashboardTagsRoute,
+  DashboardIndexRoute: DashboardIndexRoute,
+}
+
+const DashboardRouteWithChildren = DashboardRoute._addFileChildren(
+  DashboardRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AboutRoute: AboutRoute,
   CheckoutRoute: CheckoutRoute,
-  DashboardRoute: DashboardRoute,
+  DashboardRoute: DashboardRouteWithChildren,
   FindRoute: FindRoute,
+  OrderCancelledRoute: OrderCancelledRoute,
+  OrderFailedRoute: OrderFailedRoute,
+  OrderPlacedRoute: OrderPlacedRoute,
   PrivacyRoute: PrivacyRoute,
   SignInRoute: SignInRoute,
   TermsRoute: TermsRoute,
@@ -288,6 +547,7 @@ const rootRouteChildren: RootRouteChildren = {
   OrdersOrderIdRoute: OrdersOrderIdRoute,
   TagSerialRoute: TagSerialRoute,
   CollarsIndexRoute: CollarsIndexRoute,
+  OrdersIndexRoute: OrdersIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -14,4 +14,22 @@ describe("App routing", () => {
 
     expect(matches.at(-1)?.routeId).not.toBe(rootRouteId);
   });
+
+  it("resolves every dashboard sidebar view to its own child route", () => {
+    const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
+    const expected: Record<string, string> = {
+      "/dashboard": "/dashboard/",
+      "/dashboard/pets": "/dashboard/pets",
+      "/dashboard/tags": "/dashboard/tags",
+      "/dashboard/orders": "/dashboard/orders",
+      "/dashboard/scans": "/dashboard/scans",
+      "/dashboard/notifications": "/dashboard/notifications",
+      "/dashboard/settings": "/dashboard/settings",
+      "/dashboard/profile": "/dashboard/profile",
+      "/orders/abc": "/orders/$orderId",
+    };
+    for (const [path, routeId] of Object.entries(expected)) {
+      expect(router.matchRoutes(path).at(-1)?.routeId).toBe(routeId);
+    }
+  });
 });

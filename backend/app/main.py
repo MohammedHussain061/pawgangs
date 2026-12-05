@@ -101,7 +101,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             except asyncio.CancelledError:
                 pass
         await engine.dispose()
-        await redis_client.close()
+        await redis_client.aclose()
 
 
 app = FastAPI(title="Furever API", lifespan=lifespan)
@@ -228,7 +228,7 @@ async def metrics(
     # Outbox queue depth
     outbox_stats = {"pending": 0, "failed": 0}
     try:
-        async for session in get_db():
+        async with AsyncSessionLocal() as session:
             p_res = await session.execute(
                 text("SELECT count(*) FROM notification_outbox WHERE status = 'pending'")
             )
@@ -237,7 +237,6 @@ async def metrics(
                 text("SELECT count(*) FROM notification_outbox WHERE status = 'failed'")
             )
             outbox_stats["failed"] = f_res.scalar() or 0
-            break
     except Exception as e:  # noqa: BLE001
         logger.debug("Failed to read outbox metrics: %s", e)
 
@@ -425,13 +424,16 @@ async def serve_uploaded_file(
             )
         return FileResponse(target_file)
 
-    # 6. Any other private assets (e.g. private/...)
+    # 6. Deny any other path outside public/, pets/{id}/, or users/{id}/ by default
     if not auth_user:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Authentication required to access private assets",
         )
-    return FileResponse(target_file)
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="Access denied: Asset path is not authorized",
+    )
 
 
 @app.get("/ready", response_model=None)
@@ -441,7 +443,7 @@ async def ready(request: Request) -> JSONResponse | dict[str, str]:
 
     # PostgreSQL check with timeout
     try:
-        async for db in get_db():
+        async with AsyncSessionLocal() as db:
             await asyncio.wait_for(db.execute(text("SELECT 1")), timeout=5.0)
             db_ok = True
     except (TimeoutError, SQLAlchemyError) as e:

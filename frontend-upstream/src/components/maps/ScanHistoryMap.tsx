@@ -79,6 +79,7 @@ export function ScanHistoryMap({
     null,
   );
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [fallbackReason, setFallbackReason] = useState<string | null>(null);
 
   const googleLayersRef = useRef<Map<string, GoogleLayerEntry>>(new Map());
   const leafletLayersRef = useRef<Map<string, LeafletLayerEntry>>(new Map());
@@ -263,6 +264,7 @@ export function ScanHistoryMap({
     async function setupMap() {
       setStatus("loading");
       setErrorMessage(null);
+      setFallbackReason(null);
 
       const resolvedKey =
         apiKeyOverride !== undefined
@@ -271,18 +273,30 @@ export function ScanHistoryMap({
 
       if (cancelled) return;
 
-      if (resolvedKey) {
+      let googleFailureReason: string | null = null;
+      if (resolvedKey && resolvedKey.trim().length > 0) {
         try {
           await initGoogle(resolvedKey, eligibleMarkers);
           return;
-        } catch {
+        } catch (err) {
           // Automatic fallback to Leaflet when Google Maps fails or auth fails
           if (cancelled) return;
+          googleFailureReason =
+            err instanceof Error
+              ? err.message
+              : "Google Maps failed to initialize.";
         }
+      } else {
+        googleFailureReason = "Google Maps browser API key is not configured.";
       }
 
       try {
         await initLeaflet(eligibleMarkers);
+        if (!cancelled && googleFailureReason) {
+          setFallbackReason(
+            `${googleFailureReason} Showing OpenStreetMap fallback.`,
+          );
+        }
       } catch (err) {
         if (cancelled) return;
         setActiveProvider(null);
@@ -455,6 +469,16 @@ export function ScanHistoryMap({
             aria-label="Interactive scan history map"
             data-testid="scan-history-map-canvas"
           />
+        </div>
+      )}
+
+      {activeProvider === "leaflet" && fallbackReason && (
+        <div
+          className="mt-3 flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-900 dark:text-amber-200"
+          data-testid="scan-history-map-fallback-notice"
+        >
+          <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
+          <span>{fallbackReason}</span>
         </div>
       )}
 

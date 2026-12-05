@@ -1,5 +1,5 @@
-﻿import { useEffect, useRef, useState, type FormEvent } from "react";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import {
   AlertCircle,
   ArrowLeft,
@@ -17,10 +17,27 @@ import {
   Wallet,
 } from "lucide-react";
 import { SiteLayout } from "@/components/site/SiteLayout";
+import { SearchableSelect } from "@/components/commerce/SearchableSelect";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cartActions, useCart } from "@/hooks/use-cart";
+import {
+  countryHasSubdivisions,
+  countryRequiresPostalCode,
+  getAllCountries,
+  getCitiesForCountryAndState,
+  getCountryByIso,
+  getPostalLabel,
+  getPostalPlaceholder,
+  getRegionLabel,
+  getStatesForCountry,
+  isValidCityForSelection,
+  isValidStateForCountry,
+  validateCheckoutForm,
+  type CheckoutFieldId,
+  type InternationalAddressForm,
+} from "@/lib/address-validation";
 import {
   ApiError,
   createOrder,
@@ -92,55 +109,17 @@ const METHODS = [
 
 type PaymentMethodId = (typeof METHODS)[number]["id"];
 
-const FIELDS = [
-  { id: "name", label: "Full name", autoComplete: "name", span: 2 },
-  { id: "phone", label: "Mobile number", autoComplete: "tel", type: "tel", span: 1 },
-  { id: "email", label: "Email", autoComplete: "email", type: "email", span: 1 },
-  { id: "address", label: "House no., street, area", autoComplete: "street-address", span: 2 },
-  { id: "city", label: "City", autoComplete: "address-level2", span: 1 },
-  { id: "state", label: "State", autoComplete: "address-level1", span: 1 },
-  {
-    id: "pincode",
-    label: "PIN code",
-    autoComplete: "postal-code",
-    inputMode: "numeric",
-    pattern: "[0-9]{6}",
-    span: 1,
-  },
-] as const;
-
-type DeliveryFieldId = (typeof FIELDS)[number]["id"];
-
-interface DeliveryFormState {
-  name: string;
-  phone: string;
-  email: string;
-  address: string;
-  city: string;
-  state: string;
-  pincode: string;
-}
-
-function validateDelivery(values: DeliveryFormState): Partial<Record<DeliveryFieldId, string>> {
-  const errors: Partial<Record<DeliveryFieldId, string>> = {};
-  if (values.name.trim().length < 2) errors.name = "Enter your full name.";
-  const phoneDigits = values.phone.replace(/[\s\-()]+/g, "");
-  if (!/^(?:\+?91|0)?[6-9]\d{9}$/.test(phoneDigits)) {
-    errors.phone = "Enter a valid 10-digit Indian mobile number.";
-  }
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email.trim())) {
-    errors.email = "Enter a valid email address.";
-  }
-  if (values.address.trim().length < 5) {
-    errors.address = "Enter your house number, street, and area.";
-  }
-  if (values.city.trim().length < 2) errors.city = "Enter your city.";
-  if (values.state.trim().length < 2) errors.state = "Enter your state.";
-  if (!/^\d{6}$/.test(values.pincode.trim())) {
-    errors.pincode = "Enter a valid 6-digit PIN code.";
-  }
-  return errors;
-}
+const FIELD_ORDER: CheckoutFieldId[] = [
+  "name",
+  "phone",
+  "email",
+  "country",
+  "state",
+  "city",
+  "address",
+  "addressLine2",
+  "pincode",
+];
 
 function loadRazorpayScript(): Promise<boolean> {
   if (typeof window === "undefined") return Promise.resolve(false);
@@ -163,19 +142,22 @@ function loadRazorpayScript(): Promise<boolean> {
 }
 
 function CheckoutPage() {
+  const navigate = useNavigate();
   const lines = useCart();
   const totals = cartTotals(lines);
   const [method, setMethod] = useState<PaymentMethodId>("upi");
-  const [delivery, setDelivery] = useState<DeliveryFormState>({
+  const [delivery, setDelivery] = useState<InternationalAddressForm>({
     name: "",
     phone: "",
     email: "",
-    address: "",
-    city: "",
+    country: "IN",
     state: "",
+    city: "",
+    address: "",
+    addressLine2: "",
     pincode: "",
   });
-  const [fieldErrors, setFieldErrors] = useState<Partial<Record<DeliveryFieldId, string>>>({});
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<CheckoutFieldId, string>>>({});
   const [config, setConfig] = useState<CommerceConfigResponse | null>(null);
   const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -212,7 +194,46 @@ function CheckoutPage() {
     };
   }, []);
 
-  const updateField = (id: DeliveryFieldId, value: string) => {
+  const countryOptions = useMemo(
+    () =>
+      getAllCountries().map((c) => ({
+        value: c.isoCode,
+        label: c.name,
+        keywords: c.isoCode,
+        hint: c.phonecode,
+      })),
+    [],
+  );
+
+  const stateOptions = useMemo(
+    () =>
+      getStatesForCountry(delivery.country).map((s) => ({
+        value: s.name,
+        label: s.name,
+        keywords: s.isoCode,
+      })),
+    [delivery.country],
+  );
+
+  const cityOptions = useMemo(
+    () =>
+      getCitiesForCountryAndState(delivery.country, delivery.state).map(
+        (cityName) => ({
+          value: cityName,
+          label: cityName,
+        }),
+      ),
+    [delivery.country, delivery.state],
+  );
+
+  const [manualCityMode, setManualCityMode] = useState(false);
+
+  const hasSubdivisions = countryHasSubdivisions(delivery.country);
+  const hasCities = cityOptions.length > 0;
+  const requiresPostal = countryRequiresPostalCode(delivery.country);
+  const selectedCountry = getCountryByIso(delivery.country);
+
+  const updateField = (id: CheckoutFieldId, value: string) => {
     setDelivery((prev) => ({ ...prev, [id]: value }));
     if (fieldErrors[id]) {
       setFieldErrors((prev) => {
@@ -223,6 +244,56 @@ function CheckoutPage() {
     }
   };
 
+  const handleCountryChange = (nextCountry: string) => {
+    setManualCityMode(false);
+    setDelivery((prev) => {
+      const keepState =
+        prev.state && isValidStateForCountry(nextCountry, prev.state)
+          ? prev.state
+          : "";
+      const keepCity =
+        prev.city && isValidCityForSelection(nextCountry, keepState, prev.city)
+          ? prev.city
+          : "";
+      return {
+        ...prev,
+        country: nextCountry,
+        state: keepState,
+        city: keepCity,
+      };
+    });
+    setFieldErrors((prev) => {
+      const next = { ...prev };
+      delete next.country;
+      delete next.state;
+      delete next.city;
+      delete next.pincode;
+      delete next.phone;
+      return next;
+    });
+  };
+
+  const handleStateChange = (nextState: string) => {
+    setManualCityMode(false);
+    setDelivery((prev) => {
+      const keepCity =
+        prev.city && isValidCityForSelection(prev.country, nextState, prev.city)
+          ? prev.city
+          : "";
+      return {
+        ...prev,
+        state: nextState,
+        city: keepCity,
+      };
+    });
+    setFieldErrors((prev) => {
+      const next = { ...prev };
+      delete next.state;
+      delete next.city;
+      return next;
+    });
+  };
+
   async function handleCheckoutSubmit(
     e: FormEvent,
     overrideMockOutcome?: "success" | "failed" | "cancelled",
@@ -230,10 +301,14 @@ function CheckoutPage() {
     e.preventDefault();
     if (inFlightRef.current) return;
 
-    const validationErrors = validateDelivery(delivery);
-    if (Object.keys(validationErrors).length > 0) {
+    const { errors: validationErrors, normalizedPhone } = validateCheckoutForm(delivery);
+    if (Object.keys(validationErrors).length > 0 || !normalizedPhone) {
       setFieldErrors(validationErrors);
       setErrorMsg("Please correct the highlighted delivery fields.");
+      const firstInvalid = FIELD_ORDER.find((f) => Boolean(validationErrors[f]));
+      if (firstInvalid && typeof document !== "undefined") {
+        document.getElementById(firstInvalid)?.focus();
+      }
       return;
     }
 
@@ -241,11 +316,6 @@ function CheckoutPage() {
       setErrorMsg(
         "Online checkout is currently disabled on the server. Enable COMMERCE_CHECKOUT_ENABLED and a payment provider to place orders.",
       );
-      return;
-    }
-
-    if (isAuthenticated === false) {
-      setErrorMsg("Please sign in to your Pawgangs account before completing checkout.");
       return;
     }
 
@@ -263,13 +333,14 @@ function CheckoutPage() {
         payment_preference: method,
         shipping_address: {
           full_name: delivery.name.trim(),
-          phone: delivery.phone.trim(),
+          phone: normalizedPhone,
           email: delivery.email.trim().toLowerCase(),
           address_line1: delivery.address.trim(),
+          address_line2: delivery.addressLine2?.trim() || null,
           city: delivery.city.trim(),
           state: delivery.state.trim(),
           postal_code: delivery.pincode.trim(),
-          country: "IN",
+          country: delivery.country.trim().toUpperCase(),
         },
         items: lines.map((l) => ({
           slug: l.slug,
@@ -292,12 +363,20 @@ function CheckoutPage() {
           cartActions.clear();
           idempotencyKeyRef.current = null;
           setConfirmedOrder({ order: verifyRes.order, isTestPayment: true });
+          await navigate({
+            to: "/order-placed",
+            search: { orderId: verifyRes.order.id },
+          });
+        } else if (chosenOutcome === "cancelled") {
+          await navigate({
+            to: "/order-cancelled",
+            search: { orderId: verifyRes.order.id },
+          });
         } else {
-          setErrorMsg(
-            chosenOutcome === "cancelled"
-              ? "Test payment was cancelled. Your cart has been preserved."
-              : "Test payment failed. Your cart has been preserved so you can retry.",
-          );
+          await navigate({
+            to: "/order-failed",
+            search: { orderId: verifyRes.order.id },
+          });
         }
         return;
       }
@@ -334,10 +413,17 @@ function CheckoutPage() {
                   cartActions.clear();
                   idempotencyKeyRef.current = null;
                   setConfirmedOrder({ order: verifyRes.order, isTestPayment: false });
+                  await navigate({
+                    to: "/order-placed",
+                    search: { orderId: verifyRes.order.id },
+                  });
                 } else if (verifyRes.order.payment_status === "authorized") {
                   setPendingOrder(verifyRes.order);
                 } else {
-                  setErrorMsg("Payment was not captured. Please try again.");
+                  await navigate({
+                    to: "/order-failed",
+                    search: { orderId: verifyRes.order.id },
+                  });
                 }
               } catch (err) {
                 setErrorMsg(
@@ -359,6 +445,10 @@ function CheckoutPage() {
 
           rzp.on("payment.failed", (resp) => {
             setErrorMsg(resp.error?.description || "Payment failed. Please try again.");
+            void navigate({
+              to: "/order-failed",
+              search: { orderId: order.id },
+            });
             resolve();
           });
 
@@ -508,6 +598,16 @@ function CheckoutPage() {
         noValidate
       >
         <div className="space-y-10">
+          {isAuthenticated === false && (
+            <div className="rounded-2xl border border-border bg-card p-4 text-sm text-muted-foreground">
+              Checking out as a guest — or{" "}
+              <Link to="/sign-in" className="font-semibold text-primary underline">
+                sign in
+              </Link>{" "}
+              to save this order to your Pawgangs account.
+            </div>
+          )}
+
           {isMockMode && (
             <div className="flex items-start gap-3 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm text-amber-900">
               <FlaskConical className="mt-0.5 size-4 shrink-0" />
@@ -552,27 +652,248 @@ function CheckoutPage() {
           <section>
             <h2 className="text-xl font-bold">1. Delivery details</h2>
             <div className="mt-5 grid gap-4 rounded-3xl border border-border bg-card p-6 sm:grid-cols-2">
-              {FIELDS.map((f) => (
-                <div key={f.id} className={cn("grid gap-2", f.span === 2 && "sm:col-span-2")}>
-                  <Label htmlFor={f.id}>{f.label}</Label>
+              <div className="grid gap-2 sm:col-span-2">
+                <Label htmlFor="name">
+                  Full name <span className="text-danger">*</span>
+                </Label>
+                <Input
+                  id="name"
+                  name="name"
+                  required
+                  value={delivery.name}
+                  onChange={(e) => updateField("name", e.target.value)}
+                  autoComplete="name"
+                  placeholder="e.g. Ananya Rao"
+                  aria-invalid={Boolean(fieldErrors.name)}
+                  className="h-11"
+                />
+                {fieldErrors.name && (
+                  <p className="text-xs text-danger">{fieldErrors.name}</p>
+                )}
+              </div>
+
+              <div className="grid gap-2">
+                <Label htmlFor="phone">
+                  Phone number <span className="text-danger">*</span>
+                </Label>
+                <Input
+                  id="phone"
+                  name="phone"
+                  type="tel"
+                  required
+                  value={delivery.phone}
+                  onChange={(e) => updateField("phone", e.target.value)}
+                  autoComplete="tel"
+                  placeholder={
+                    selectedCountry
+                      ? `${selectedCountry.phonecode} phone number`
+                      : "+91 98765 43210"
+                  }
+                  aria-invalid={Boolean(fieldErrors.phone)}
+                  className="h-11"
+                />
+                {fieldErrors.phone && (
+                  <p className="text-xs text-danger">{fieldErrors.phone}</p>
+                )}
+              </div>
+
+              <div className="grid gap-2">
+                <Label htmlFor="email">
+                  Email <span className="text-danger">*</span>
+                </Label>
+                <Input
+                  id="email"
+                  name="email"
+                  type="email"
+                  required
+                  value={delivery.email}
+                  onChange={(e) => updateField("email", e.target.value)}
+                  autoComplete="email"
+                  placeholder="you@example.com"
+                  aria-invalid={Boolean(fieldErrors.email)}
+                  className="h-11"
+                />
+                {fieldErrors.email && (
+                  <p className="text-xs text-danger">{fieldErrors.email}</p>
+                )}
+              </div>
+
+              <div className="grid gap-2">
+                <Label htmlFor="country">
+                  Country <span className="text-danger">*</span>
+                </Label>
+                <SearchableSelect
+                  id="country"
+                  value={delivery.country}
+                  onValueChange={handleCountryChange}
+                  options={countryOptions}
+                  placeholder="Select country"
+                  searchPlaceholder="Search country or code..."
+                  emptyText="No matching country."
+                  ariaInvalid={Boolean(fieldErrors.country)}
+                />
+                {fieldErrors.country && (
+                  <p className="text-xs text-danger">{fieldErrors.country}</p>
+                )}
+              </div>
+
+              <div className="grid gap-2">
+                <Label htmlFor="state">
+                  {getRegionLabel(delivery.country)}{" "}
+                  {hasSubdivisions ? (
+                    <span className="text-danger">*</span>
+                  ) : (
+                    <span className="text-xs font-normal text-muted-foreground">
+                      (optional)
+                    </span>
+                  )}
+                </Label>
+                {hasSubdivisions ? (
+                  <SearchableSelect
+                    id="state"
+                    value={delivery.state}
+                    onValueChange={handleStateChange}
+                    options={stateOptions}
+                    placeholder={`Select ${getRegionLabel(delivery.country).toLowerCase()}`}
+                    searchPlaceholder={`Search ${getRegionLabel(delivery.country).toLowerCase()}...`}
+                    emptyText="No matching region."
+                    ariaInvalid={Boolean(fieldErrors.state)}
+                  />
+                ) : (
                   <Input
-                    id={f.id}
-                    name={f.id}
-                    required
-                    value={delivery[f.id]}
-                    onChange={(e) => updateField(f.id, e.target.value)}
-                    autoComplete={f.autoComplete}
-                    type={"type" in f ? f.type : "text"}
-                    inputMode={"inputMode" in f ? f.inputMode : undefined}
-                    pattern={"pattern" in f ? f.pattern : undefined}
-                    aria-invalid={Boolean(fieldErrors[f.id])}
+                    id="state"
+                    name="state"
+                    value={delivery.state}
+                    onChange={(e) => handleStateChange(e.target.value)}
+                    autoComplete="address-level1"
+                    placeholder="Region / Province (if applicable)"
+                    aria-invalid={Boolean(fieldErrors.state)}
                     className="h-11"
                   />
-                  {fieldErrors[f.id] && (
-                    <p className="text-xs text-danger">{fieldErrors[f.id]}</p>
+                )}
+                {fieldErrors.state && (
+                  <p className="text-xs text-danger">{fieldErrors.state}</p>
+                )}
+              </div>
+
+              <div className="grid gap-2">
+                <div className="flex items-center justify-between gap-2">
+                  <Label htmlFor="city">
+                    City <span className="text-danger">*</span>
+                  </Label>
+                  {hasCities && manualCityMode && (
+                    <button
+                      type="button"
+                      onClick={() => setManualCityMode(false)}
+                      className="text-xs font-medium text-primary hover:underline"
+                    >
+                      Choose from list
+                    </button>
                   )}
                 </div>
-              ))}
+                {hasCities && !manualCityMode ? (
+                  <SearchableSelect
+                    id="city"
+                    value={delivery.city}
+                    onValueChange={(val) => updateField("city", val)}
+                    options={cityOptions}
+                    placeholder="Select city"
+                    searchPlaceholder="Search city..."
+                    emptyText="No matching city."
+                    ariaInvalid={Boolean(fieldErrors.city)}
+                    footerAction={
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setManualCityMode(true);
+                          updateField("city", "");
+                        }}
+                        className="w-full rounded-lg px-2 py-1.5 text-left text-xs font-medium text-primary hover:bg-muted"
+                      >
+                        Can’t find your city? Enter manually
+                      </button>
+                    }
+                  />
+                ) : (
+                  <Input
+                    id="city"
+                    name="city"
+                    required
+                    value={delivery.city}
+                    onChange={(e) => updateField("city", e.target.value)}
+                    autoComplete="address-level2"
+                    placeholder={
+                      hasSubdivisions && !delivery.state
+                        ? `Select ${getRegionLabel(delivery.country).toLowerCase()} first or enter city`
+                        : "City / Town"
+                    }
+                    aria-invalid={Boolean(fieldErrors.city)}
+                    className="h-11"
+                  />
+                )}
+                {fieldErrors.city && (
+                  <p className="text-xs text-danger">{fieldErrors.city}</p>
+                )}
+              </div>
+
+              <div className="grid gap-2">
+                <Label htmlFor="pincode">
+                  {getPostalLabel(delivery.country)}{" "}
+                  {requiresPostal && <span className="text-danger">*</span>}
+                </Label>
+                <Input
+                  id="pincode"
+                  name="pincode"
+                  required={requiresPostal}
+                  value={delivery.pincode}
+                  onChange={(e) => updateField("pincode", e.target.value)}
+                  autoComplete="postal-code"
+                  placeholder={getPostalPlaceholder(delivery.country)}
+                  aria-invalid={Boolean(fieldErrors.pincode)}
+                  className="h-11"
+                />
+                {fieldErrors.pincode && (
+                  <p className="text-xs text-danger">{fieldErrors.pincode}</p>
+                )}
+              </div>
+
+              <div className="grid gap-2 sm:col-span-2">
+                <Label htmlFor="address">
+                  Street address <span className="text-danger">*</span>
+                </Label>
+                <Input
+                  id="address"
+                  name="address"
+                  required
+                  value={delivery.address}
+                  onChange={(e) => updateField("address", e.target.value)}
+                  autoComplete="address-line1"
+                  placeholder="House number, street name, neighbourhood"
+                  aria-invalid={Boolean(fieldErrors.address)}
+                  className="h-11"
+                />
+                {fieldErrors.address && (
+                  <p className="text-xs text-danger">{fieldErrors.address}</p>
+                )}
+              </div>
+
+              <div className="grid gap-2 sm:col-span-2">
+                <Label htmlFor="addressLine2">
+                  Apartment, suite, floor{" "}
+                  <span className="text-xs font-normal text-muted-foreground">
+                    (optional)
+                  </span>
+                </Label>
+                <Input
+                  id="addressLine2"
+                  name="addressLine2"
+                  value={delivery.addressLine2 ?? ""}
+                  onChange={(e) => updateField("addressLine2", e.target.value)}
+                  autoComplete="address-line2"
+                  placeholder="Apt, suite, unit, landmark"
+                  className="h-11"
+                />
+              </div>
             </div>
           </section>
 

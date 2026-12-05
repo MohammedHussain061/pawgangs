@@ -310,6 +310,33 @@ async def _authenticate_access_token(
     )
 
 
+def validate_cookie_origin(request: Request) -> None:
+    """Enforce CSRF origin checks on cookie-authenticated state-changing requests."""
+    if request.method not in {"POST", "PUT", "PATCH", "DELETE"}:
+        return
+    origin = request.headers.get("origin")
+    sec_fetch_site = request.headers.get("sec-fetch-site")
+
+    if sec_fetch_site == "cross-site":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Cross-site cookie request forbidden",
+        )
+
+    if origin:
+        parsed_origin = urllib.parse.urlparse(origin).netloc
+        request_host = request.headers.get("host", "").split(":")[0]
+        origin_host = parsed_origin.split(":")[0]
+        allowed_hosts = {request_host, "localhost", "127.0.0.1", "test"}
+        if origin_host not in allowed_hosts and not any(
+            origin_host.endswith(f".{h}") for h in allowed_hosts if "." in h
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Origin not allowed for cookie-authenticated request",
+            )
+
+
 async def _get_current_user_with_lock(
     request: Request,
     authorization: str | None,
@@ -333,28 +360,8 @@ async def _get_current_user_with_lock(
         )
 
     # CSRF defense-in-depth for cookie-authenticated state-changing operations
-    if is_cookie_auth and request.method in {"POST", "PUT", "PATCH", "DELETE"}:
-        origin = request.headers.get("origin")
-        sec_fetch_site = request.headers.get("sec-fetch-site")
-
-        # Reject explicitly cross-site requests
-        if sec_fetch_site == "cross-site":
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Cross-site cookie request forbidden",
-            )
-
-        # Validate origin host against request host and trusted origins
-        if origin:
-            parsed_origin = urllib.parse.urlparse(origin).netloc
-            request_host = request.headers.get("host", "").split(":")[0]
-            origin_host = parsed_origin.split(":")[0]
-            allowed_hosts = {request_host, "localhost", "127.0.0.1", "test"}
-            if origin_host not in allowed_hosts and not any(origin_host.endswith(f".{h}") for h in allowed_hosts if "." in h):
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail="Origin not allowed for cookie-authenticated request",
-                )
+    if is_cookie_auth:
+        validate_cookie_origin(request)
 
     return await _authenticate_access_token(
         token, db, for_share=not for_update, for_update=for_update
@@ -367,6 +374,19 @@ async def get_current_user(
     db: AsyncSession = Depends(get_db),
 ) -> TokenData:
     """Authenticate request and hold users FOR SHARE through route transaction."""
+    return await _get_current_user_with_lock(request, authorization, db, for_update=False)
+
+
+async def get_optional_current_user(
+    request: Request,
+    authorization: Annotated[str | None, Header()] = None,
+    db: AsyncSession = Depends(get_db),
+) -> TokenData | None:
+    """Return authenticated user if Bearer/cookie credentials are present, else None."""
+    has_bearer = bool(authorization and authorization.startswith("Bearer "))
+    has_cookie = "access_token" in request.cookies
+    if not has_bearer and not has_cookie:
+        return None
     return await _get_current_user_with_lock(request, authorization, db, for_update=False)
 
 

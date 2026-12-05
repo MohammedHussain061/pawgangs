@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { Link2, Loader2, Tag, Unlink } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -17,7 +18,7 @@ import {
 interface TagManagerPanelProps {
   pets: Pet[];
   phoneVerified: boolean;
-  onGoToSettings: () => void;
+  onGoToSettings?: () => void;
 }
 
 export function TagManagerPanel({ pets, phoneVerified, onGoToSettings }: TagManagerPanelProps) {
@@ -105,9 +106,15 @@ export function TagManagerPanel({ pets, phoneVerified, onGoToSettings }: TagMana
         {!phoneVerified && (
           <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 text-xs text-foreground">
             A verified primary phone number is required before claiming a tag.{" "}
-            <button type="button" onClick={onGoToSettings} className="font-semibold underline">
-              Verify your phone in Settings &rarr;
-            </button>
+            {onGoToSettings ? (
+              <button type="button" onClick={onGoToSettings} className="font-semibold underline">
+                Verify your phone in Settings &rarr;
+              </button>
+            ) : (
+              <Link to="/dashboard/settings" className="font-semibold underline">
+                Verify your phone in Settings &rarr;
+              </Link>
+            )}
           </div>
         )}
 

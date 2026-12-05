@@ -47,8 +47,10 @@ export interface GoogleMapsApi {
       zoomControl?: boolean;
       tilt?: number;
       gestureHandling?: string;
+      mapId?: string;
     },
   ) => GoogleMapInstance;
+  importLibrary?: (libraryName: string) => Promise<Record<string, unknown>>;
   Marker: new (opts: {
     position: GoogleLatLngLiteral;
     map: GoogleMapInstance;
@@ -76,84 +78,137 @@ interface GoogleMapsNamespace {
   maps?: GoogleMapsApi;
 }
 
+const GOOGLE_MAPS_CALLBACK_NAME = "__pawgangsGoogleMapsInit";
+const GOOGLE_MAPS_LOAD_TIMEOUT_MS = 15000;
+
 declare global {
   interface Window {
     google?: GoogleMapsNamespace;
     gm_authFailure?: () => void;
+    [GOOGLE_MAPS_CALLBACK_NAME]?: () => void;
   }
 }
 
 let mapsScriptPromise: Promise<GoogleMapsApi> | null = null;
 let mapsScriptKey: string | null = null;
 
+function isGoogleMapsReady(): boolean {
+  return typeof window !== "undefined" && typeof window.google?.maps?.Map === "function";
+}
+
 export function resetGoogleMapsLoaderForTests(): void {
   mapsScriptPromise = null;
   mapsScriptKey = null;
+  if (typeof window !== "undefined") {
+    delete window[GOOGLE_MAPS_CALLBACK_NAME];
+  }
 }
 
 export function loadGoogleMapsScript(apiKey: string): Promise<GoogleMapsApi> {
-  if (window.google?.maps) {
-    return Promise.resolve(window.google.maps);
+  const trimmedKey = apiKey.trim();
+  if (!trimmedKey) {
+    return Promise.reject(new Error("Google Maps browser API key is missing"));
   }
 
-  if (mapsScriptPromise && mapsScriptKey === apiKey) {
+  if (isGoogleMapsReady()) {
+    return Promise.resolve(window.google!.maps!);
+  }
+
+  if (mapsScriptPromise && mapsScriptKey === trimmedKey) {
     return mapsScriptPromise;
   }
 
-  mapsScriptKey = apiKey;
+  mapsScriptKey = trimmedKey;
   mapsScriptPromise = new Promise((resolve, reject) => {
+    let settled = false;
+    let timeoutId: ReturnType<typeof setTimeout> | null = null;
+
+    const clearTimer = () => {
+      if (timeoutId !== null) {
+        clearTimeout(timeoutId);
+        timeoutId = null;
+      }
+    };
+
+    const fail = (message: string, removeScript = false) => {
+      if (settled) return;
+      settled = true;
+      clearTimer();
+      mapsScriptPromise = null;
+      mapsScriptKey = null;
+      // Keep a safe no-op callback so late async invocation never throws ReferenceError/TypeError.
+      window[GOOGLE_MAPS_CALLBACK_NAME] = () => {};
+      if (removeScript) {
+        document.getElementById(GOOGLE_MAPS_SCRIPT_ID)?.remove();
+      }
+      reject(new Error(message));
+    };
+
+    const succeed = (fromCallback = false) => {
+      if (settled) return;
+      if (!isGoogleMapsReady()) {
+        if (fromCallback) {
+          fail("Google Maps JavaScript API unavailable after initialization", true);
+        }
+        return;
+      }
+      settled = true;
+      clearTimer();
+      window[GOOGLE_MAPS_CALLBACK_NAME] = () => {};
+      resolve(window.google!.maps!);
+    };
+
+    timeoutId = setTimeout(() => {
+      fail("Timed out loading Google Maps JavaScript API", true);
+    }, GOOGLE_MAPS_LOAD_TIMEOUT_MS);
+
     const previousAuthFailure = window.gm_authFailure;
     window.gm_authFailure = () => {
-      mapsScriptPromise = null;
       if (typeof previousAuthFailure === "function") {
         previousAuthFailure();
       }
-      reject(new Error("Google Maps authentication failed"));
+      fail("Google Maps authentication failed", true);
+    };
+
+    window[GOOGLE_MAPS_CALLBACK_NAME] = () => {
+      succeed(true);
     };
 
     const existing = document.getElementById(
       GOOGLE_MAPS_SCRIPT_ID,
     ) as HTMLScriptElement | null;
     if (existing) {
-      if (window.google?.maps) {
-        resolve(window.google.maps);
+      if (isGoogleMapsReady()) {
+        succeed(false);
         return;
       }
       existing.addEventListener("load", () => {
-        if (window.google?.maps) {
-          resolve(window.google.maps);
-        } else {
-          mapsScriptPromise = null;
-          reject(
-            new Error("Google Maps JavaScript API unavailable after script load"),
-          );
+        if (isGoogleMapsReady()) {
+          succeed(false);
         }
       });
       existing.addEventListener("error", () => {
-        mapsScriptPromise = null;
-        reject(new Error("Failed to load Google Maps JavaScript API"));
+        fail("Failed to load Google Maps JavaScript API", true);
       });
       return;
     }
 
     const script = document.createElement("script");
     script.id = GOOGLE_MAPS_SCRIPT_ID;
-    script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(apiKey)}&v=weekly`;
+    script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(trimmedKey)}&v=weekly&loading=async&callback=${GOOGLE_MAPS_CALLBACK_NAME}`;
     script.async = true;
     script.defer = true;
 
     script.onload = () => {
-      if (window.google?.maps) {
-        resolve(window.google.maps);
-      } else {
-        mapsScriptPromise = null;
-        reject(new Error("Google Maps JavaScript API unavailable after load"));
+      // With loading=async, Google invokes __pawgangsGoogleMapsInit once google.maps.Map is ready.
+      // Only resolve here if google.maps.Map is already populated (e.g. cached or unit test mocks).
+      if (isGoogleMapsReady()) {
+        succeed(false);
       }
     };
 
     script.onerror = () => {
-      mapsScriptPromise = null;
-      reject(new Error("Failed to load Google Maps JavaScript API"));
+      fail("Failed to load Google Maps JavaScript API", true);
     };
 
     document.head.appendChild(script);

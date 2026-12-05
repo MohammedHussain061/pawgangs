@@ -1,12 +1,22 @@
 """FastAPI router for commerce endpoints: products, cart, orders, payments, webhooks."""
 
 import uuid
+from datetime import datetime
 
-from fastapi import APIRouter, Depends, Query, Request, status
+from fastapi import APIRouter, Depends, Header, Query, Request, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
+from app.infrastructure.cloudflare import extract_client_ip
 from app.infrastructure.db import get_db
-from app.modules.auth.security import TokenData, get_current_user
+from app.infrastructure.rate_limiter import check_rate_limit, hmac_identifier
+from app.infrastructure.redis import redis_client
+from app.modules.auth.security import (
+    TokenData,
+    get_current_user,
+    get_optional_current_user,
+    validate_cookie_origin,
+)
 from app.modules.commerce.payment_provider import PaymentProvider, get_payment_provider
 from app.modules.commerce.schemas import (
     CartItemAddRequest,
@@ -29,7 +39,7 @@ from app.modules.commerce.services import (
     add_cart_item,
     build_cart_response,
     clear_cart,
-    create_order_from_cart,
+    create_order_with_guest_token,
     get_commerce_config,
     get_or_create_active_cart,
     get_order,
@@ -181,25 +191,70 @@ async def delete_cart(
 
 
 # ---------------------------------------------------------------------------
-# Orders (Authenticated)
+# Orders (Authenticated & Guest)
 # ---------------------------------------------------------------------------
+
+_GUEST_ORDER_COOKIE_PREFIX = "pg_guest_order_"
+_GUEST_ORDER_COOKIE_MAX_AGE = 60 * 60 * 24 * 30  # 30 days
+
+
+def _guest_cookie_name(order_id: uuid.UUID) -> str:
+    return f"{_GUEST_ORDER_COOKIE_PREFIX}{order_id.hex}"
+
+
+def _extract_guest_token(
+    request: Request,
+    order_id: uuid.UUID,
+    x_guest_order_token: str | None,
+) -> tuple[str | None, bool]:
+    if x_guest_order_token and x_guest_order_token.strip():
+        return x_guest_order_token.strip(), False
+    cookie_val = request.cookies.get(_guest_cookie_name(order_id))
+    if cookie_val and cookie_val.strip():
+        return cookie_val.strip(), True
+    return None, False
 
 
 @router.post(
     "/orders",
     response_model=OrderResponse,
     status_code=status.HTTP_201_CREATED,
-    summary="Create an order from the active shopping cart",
+    summary="Create an order from the active shopping cart or guest items",
 )
 async def post_order(
-    request: OrderCreateRequest,
-    current_user: TokenData = Depends(get_current_user),
+    request_body: OrderCreateRequest,
+    request: Request,
+    response: Response,
+    x_guest_order_token: str | None = Header(default=None, alias="X-Guest-Order-Token"),
+    current_user: TokenData | None = Depends(get_optional_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> OrderResponse:
-    """Transactionally convert the active cart into an order with immutable snapshots."""
-    return await create_order_from_cart(
-        db, user_id=current_user.user_id, request=request
+    """Transactionally create an authenticated or guest order with immutable snapshots."""
+    if current_user is None:
+        client_ip = extract_client_ip(request)
+        await check_rate_limit(
+            redis_client,
+            key=f"rl:commerce:guest_order_create:{hmac_identifier(client_ip)}",
+            limit=20,
+            window_seconds=60,
+        )
+    order_res, raw_guest_token = await create_order_with_guest_token(
+        db,
+        user_id=current_user.user_id if current_user else None,
+        request=request_body,
+        guest_token=x_guest_order_token,
     )
+    if raw_guest_token is not None:
+        response.set_cookie(
+            key=_guest_cookie_name(order_res.id),
+            value=raw_guest_token,
+            path=f"/api/v1/orders/{order_res.id}",
+            httponly=True,
+            samesite="lax",
+            secure=(settings.ENVIRONMENT == "production"),
+            max_age=_GUEST_ORDER_COOKIE_MAX_AGE,
+        )
+    return order_res
 
 
 @router.get(
@@ -210,12 +265,23 @@ async def post_order(
 async def get_orders(
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
+    order_status: str | None = Query(default=None, max_length=20),
+    payment_status: str | None = Query(default=None, max_length=30),
+    created_after: datetime | None = Query(default=None),
+    created_before: datetime | None = Query(default=None),
     current_user: TokenData = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> OrderListResponse:
     """Return paginated order history owned by the authenticated user."""
     items, total = await list_orders(
-        db, user_id=current_user.user_id, limit=limit, offset=offset
+        db,
+        user_id=current_user.user_id,
+        limit=limit,
+        offset=offset,
+        order_status=order_status,
+        payment_status=payment_status,
+        created_after=created_after,
+        created_before=created_before,
     )
     return OrderListResponse(items=items, total=total, limit=limit, offset=offset)
 
@@ -227,11 +293,27 @@ async def get_orders(
 )
 async def get_order_detail(
     order_id: uuid.UUID,
-    current_user: TokenData = Depends(get_current_user),
+    request: Request,
+    x_guest_order_token: str | None = Header(default=None, alias="X-Guest-Order-Token"),
+    current_user: TokenData | None = Depends(get_optional_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> OrderResponse:
-    """Return a single order owned by the authenticated customer."""
-    return await get_order(db, user_id=current_user.user_id, order_id=order_id)
+    """Return a single order for its authenticated owner or authorized guest."""
+    if current_user is None:
+        client_ip = extract_client_ip(request)
+        await check_rate_limit(
+            redis_client,
+            key=f"rl:commerce:guest_order_read:{hmac_identifier(client_ip)}:{order_id.hex}",
+            limit=60,
+            window_seconds=60,
+        )
+    guest_token, _ = _extract_guest_token(request, order_id, x_guest_order_token)
+    return await get_order(
+        db,
+        user_id=current_user.user_id if current_user else None,
+        order_id=order_id,
+        guest_token=guest_token,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -247,18 +329,24 @@ async def get_order_detail(
 )
 async def post_initiate_payment(
     order_id: uuid.UUID,
-    request: PaymentInitiateRequest,
-    current_user: TokenData = Depends(get_current_user),
+    request_body: PaymentInitiateRequest,
+    request: Request,
+    x_guest_order_token: str | None = Header(default=None, alias="X-Guest-Order-Token"),
+    current_user: TokenData | None = Depends(get_optional_current_user),
     db: AsyncSession = Depends(get_db),
     provider: PaymentProvider = Depends(get_payment_provider),
 ) -> PaymentInitiateResponse:
     """Initiate payment with the configured gateway (returns 503 if unconfigured)."""
+    guest_token, used_cookie = _extract_guest_token(request, order_id, x_guest_order_token)
+    if current_user is None and used_cookie:
+        validate_cookie_origin(request)
     return await initiate_order_payment(
         db,
-        user_id=current_user.user_id,
+        user_id=current_user.user_id if current_user else None,
         order_id=order_id,
-        idempotency_key=request.idempotency_key,
+        idempotency_key=request_body.idempotency_key,
         provider=provider,
+        guest_token=guest_token,
     )
 
 
@@ -269,18 +357,24 @@ async def post_initiate_payment(
 )
 async def post_verify_payment(
     order_id: uuid.UUID,
-    request: PaymentVerifyRequest,
-    current_user: TokenData = Depends(get_current_user),
+    request_body: PaymentVerifyRequest,
+    request: Request,
+    x_guest_order_token: str | None = Header(default=None, alias="X-Guest-Order-Token"),
+    current_user: TokenData | None = Depends(get_optional_current_user),
     db: AsyncSession = Depends(get_db),
     provider: PaymentProvider = Depends(get_payment_provider),
 ) -> PaymentVerifyResponse:
     """Verify Razorpay signature (or local mock outcome) and confirm capture."""
+    guest_token, used_cookie = _extract_guest_token(request, order_id, x_guest_order_token)
+    if current_user is None and used_cookie:
+        validate_cookie_origin(request)
     return await verify_order_payment(
         db,
-        user_id=current_user.user_id,
+        user_id=current_user.user_id if current_user else None,
         order_id=order_id,
-        request=request,
+        request=request_body,
         provider=provider,
+        guest_token=guest_token,
     )
 
 
@@ -291,12 +385,18 @@ async def post_verify_payment(
 )
 async def get_order_payments(
     order_id: uuid.UUID,
-    current_user: TokenData = Depends(get_current_user),
+    request: Request,
+    x_guest_order_token: str | None = Header(default=None, alias="X-Guest-Order-Token"),
+    current_user: TokenData | None = Depends(get_optional_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> list[PaymentResponse]:
-    """List all payment attempts associated with an owned order."""
+    """List all payment attempts associated with an authorized order."""
+    guest_token, _ = _extract_guest_token(request, order_id, x_guest_order_token)
     return await list_order_payments(
-        db, user_id=current_user.user_id, order_id=order_id
+        db,
+        user_id=current_user.user_id if current_user else None,
+        order_id=order_id,
+        guest_token=guest_token,
     )
 
 

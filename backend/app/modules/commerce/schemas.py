@@ -121,20 +121,38 @@ class CartResponse(BaseModel):
     updated_at: datetime
 
 
+_NO_POSTAL_CODE_COUNTRIES = frozenset({
+    "AE", "AG", "AO", "AW", "BF", "BI", "BJ", "BS", "BW", "BZ", "CD", "CF",
+    "CG", "CI", "CK", "CM", "DJ", "DM", "ER", "FJ", "GA", "GD", "GH", "GM",
+    "GN", "GQ", "GY", "HK", "JM", "KI", "KM", "KN", "KP", "LC", "ML", "MO",
+    "MR", "MW", "NR", "NU", "PA", "QA", "RW", "SB", "SC", "SL", "SO", "SR",
+    "ST", "SY", "TD", "TG", "TK", "TO", "TT", "TV", "UG", "VU", "YE", "ZW",
+})
+
+_POSTAL_PATTERNS: dict[str, re.Pattern[str]] = {
+    "IN": re.compile(r"^\d{6}$"),
+    "US": re.compile(r"^\d{5}(?:-\d{4})?$"),
+    "CA": re.compile(r"^[A-Za-z]\d[A-Za-z][ -]?\d[A-Za-z]\d$"),
+    "GB": re.compile(r"^[A-Za-z]{1,2}\d[A-Za-z\d]?\s?\d[A-Za-z]{2}$"),
+    "DE": re.compile(r"^\d{5}$"),
+    "AU": re.compile(r"^\d{4}$"),
+}
+
+
 class ShippingAddressRequest(BaseModel):
     """Customer shipping address provided at checkout."""
 
     full_name: Annotated[str, Field(min_length=2, max_length=120)]
-    phone: Annotated[str, Field(min_length=7, max_length=20)]
+    phone: Annotated[str, Field(min_length=7, max_length=25)]
     email: EmailStr | None = None
     address_line1: Annotated[str, Field(min_length=3, max_length=200)]
     address_line2: str | None = Field(default=None, max_length=200)
     city: Annotated[str, Field(min_length=2, max_length=100)]
-    state: Annotated[str, Field(min_length=2, max_length=100)]
-    postal_code: Annotated[str, Field(min_length=3, max_length=20)]
+    state: str = Field(default="", max_length=100)
+    postal_code: str = Field(default="", max_length=20)
     country: Annotated[str, Field(min_length=2, max_length=2)] = "IN"
 
-    @field_validator("full_name", "address_line1", "city", "state", "postal_code")
+    @field_validator("full_name", "address_line1", "city")
     @classmethod
     def _strip_required_text(cls, v: str) -> str:
         cleaned = v.strip()
@@ -142,25 +160,70 @@ class ShippingAddressRequest(BaseModel):
             raise ValueError("Field cannot be blank.")
         return cleaned
 
+    @field_validator("address_line2", mode="before")
+    @classmethod
+    def _strip_optional_line2(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        cleaned = v.strip()
+        return cleaned or None
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def _strip_email(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        cleaned = v.strip()
+        return cleaned or None
+
+    @field_validator("state", "postal_code")
+    @classmethod
+    def _strip_region_postal(cls, v: str) -> str:
+        return v.strip()
+
     @field_validator("phone")
     @classmethod
     def _normalize_phone(cls, v: str) -> str:
-        digits = re.sub(r"[\s\-()]+", "", v.strip())
+        raw = v.strip()
+        if re.search(r"[A-Za-z]", raw):
+            raise ValueError("Phone number cannot contain letters.")
+        digits = re.sub(r"[\s\-().]+", "", raw)
         if re.fullmatch(r"\+91[6-9]\d{9}", digits):
             return digits
         if re.fullmatch(r"91[6-9]\d{9}", digits):
             return f"+{digits}"
         if re.fullmatch(r"0?[6-9]\d{9}", digits):
             return f"+91{digits[-10:]}"
-        if re.fullmatch(r"\+\d{7,15}", digits):
+        if re.fullmatch(r"\+[1-9]\d{6,14}", digits):
             return digits
-        raise ValueError("Enter a valid 10-digit Indian mobile number.")
+        if re.fullmatch(r"\d{7,15}", digits):
+            return digits
+        raise ValueError("Enter a valid phone number.")
 
     @model_validator(mode="after")
-    def _validate_indian_pin(self) -> "ShippingAddressRequest":
+    def _validate_country_and_postal(self) -> "ShippingAddressRequest":
         self.country = self.country.strip().upper()
-        if self.country == "IN" and not re.fullmatch(r"\d{6}", self.postal_code):
-            raise ValueError("PIN code must be exactly 6 digits.")
+        if not re.fullmatch(r"[A-Z]{2}", self.country):
+            raise ValueError("Country must be a valid 2-letter ISO code.")
+
+        if (
+            self.country == "IN"
+            and re.fullmatch(r"\d{7,15}", self.phone)
+            and not re.fullmatch(r"\+91[6-9]\d{9}", self.phone)
+        ):
+            raise ValueError("Enter a valid 10-digit Indian mobile number.")
+
+        if self.country not in _NO_POSTAL_CODE_COUNTRIES:
+            if not self.postal_code:
+                raise ValueError("Postal / ZIP code is required for the selected country.")
+            pattern = _POSTAL_PATTERNS.get(self.country)
+            if pattern is not None and not pattern.fullmatch(self.postal_code):
+                if self.country == "IN":
+                    raise ValueError("PIN code must be exactly 6 digits.")
+                raise ValueError("Enter a valid postal / ZIP code for the selected country.")
+            if pattern is None and len(self.postal_code) < 2:
+                raise ValueError("Enter a valid postal / ZIP code.")
+
         return self
 
 
@@ -238,12 +301,32 @@ class OrderResponse(BaseModel):
     total_minor_units: int
     currency: str
     shipping_address_snapshot: dict[str, Any]
+    tax_inclusive: bool | None = None
     items: list[OrderItemResponse]
     payments: list[PaymentResponse] = Field(default_factory=list)
     created_at: datetime
     updated_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+    @model_validator(mode="after")
+    def _derive_tax_inclusive(self) -> "OrderResponse":
+        if self.tax_inclusive is None:
+            snapshot_flag = (self.shipping_address_snapshot or {}).get("tax_inclusive")
+            if isinstance(snapshot_flag, bool):
+                self.tax_inclusive = snapshot_flag
+            elif self.tax_minor_units > 0:
+                inclusive_total = (
+                    self.subtotal_minor_units
+                    + self.shipping_minor_units
+                    - self.discount_minor_units
+                )
+                exclusive_total = inclusive_total + self.tax_minor_units
+                if self.total_minor_units == inclusive_total:
+                    self.tax_inclusive = True
+                elif self.total_minor_units == exclusive_total:
+                    self.tax_inclusive = False
+        return self
 
 
 class OrderListResponse(BaseModel):

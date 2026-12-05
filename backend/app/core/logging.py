@@ -2,6 +2,7 @@
 
 import json
 import logging
+import re
 import sys
 from contextvars import ContextVar
 from datetime import UTC, datetime
@@ -13,6 +14,18 @@ request_id_ctx: ContextVar[str | None] = ContextVar("request_id_ctx", default=No
 user_id_ctx: ContextVar[str | None] = ContextVar("user_id_ctx", default=None)
 client_ip_ctx: ContextVar[str | None] = ContextVar("client_ip_ctx", default=None)
 
+_REDACT_BEARER_RE = re.compile(r"(Bearer\s+)[A-Za-z0-9\-._~+/]+=*", re.IGNORECASE)
+_REDACT_KV_RE = re.compile(
+    r"((?:[a-z0-9_]*(?:key|token|secret|password|authorization|signature))\s*[=:]\s*[\"']?)([^\s,&\"']+)",
+    re.IGNORECASE,
+)
+
+
+def redact_sensitive_text(value: str) -> str:
+    """Redact common bearer tokens and secret/key query or log parameters."""
+    redacted = _REDACT_BEARER_RE.sub(r"\1[REDACTED]", value)
+    return _REDACT_KV_RE.sub(r"\1[REDACTED]", redacted)
+
 
 class StructuredJsonFormatter(logging.Formatter):
     """Formats log records as single-line JSON objects with contextual metadata."""
@@ -22,14 +35,16 @@ class StructuredJsonFormatter(logging.Formatter):
             "timestamp": datetime.now(UTC).isoformat(),
             "level": record.levelname,
             "logger": record.name,
-            "message": record.getMessage(),
+            "message": redact_sensitive_text(record.getMessage()),
             "request_id": request_id_ctx.get() or getattr(record, "request_id", None),
             "user_id": user_id_ctx.get() or getattr(record, "user_id", None),
             "client_ip": client_ip_ctx.get() or getattr(record, "client_ip", None),
         }
 
         if record.exc_info:
-            log_entry["exception"] = self.formatException(record.exc_info)
+            log_entry["exception"] = redact_sensitive_text(
+                self.formatException(record.exc_info)
+            )
 
         return json.dumps(log_entry, default=str)
 

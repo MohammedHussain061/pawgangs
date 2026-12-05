@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, Menu, ShoppingBag } from "lucide-react";
 import { useCart } from "@/hooks/use-cart";
+import { getCurrentUser } from "@/lib/api";
 import { cartTotals } from "@/lib/cart";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
@@ -19,6 +21,14 @@ export function SiteHeader() {
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
   const cartCount = cartTotals(useCart()).count;
+  const { data: currentUser } = useQuery({
+    queryKey: ["auth", "me"],
+    queryFn: () => getCurrentUser().catch(() => null),
+    enabled: typeof window !== "undefined",
+    staleTime: 60_000,
+    retry: false,
+  });
+  const isAuthenticated = Boolean(currentUser);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 8);
@@ -65,14 +75,22 @@ export function SiteHeader() {
             ))}
           </nav>
           <div className="hidden items-center gap-2 lg:flex">
-            <Button asChild variant="ghost">
-              <Link to="/sign-in">Sign in</Link>
-            </Button>
-            <Button asChild>
-              <Link to="/sign-in" search={{ mode: "register" }}>
-                Register pet
-              </Link>
-            </Button>
+            {isAuthenticated ? (
+              <Button asChild>
+                <Link to="/dashboard">Dashboard</Link>
+              </Button>
+            ) : (
+              <>
+                <Button asChild variant="ghost">
+                  <Link to="/sign-in">Sign in</Link>
+                </Button>
+                <Button asChild>
+                  <Link to="/sign-in" search={{ mode: "register" }}>
+                    Register pet
+                  </Link>
+                </Button>
+              </>
+            )}
           </div>
           <div className="flex items-center gap-1">
           <Link to="/checkout" aria-label={`Cart, ${cartCount} items`} className="relative grid size-10 place-items-center rounded-full text-ink hover:bg-muted">
@@ -106,16 +124,26 @@ export function SiteHeader() {
                 ))}
               </nav>
               <div className="mt-10 grid gap-3">
-                <Button asChild size="lg">
-                  <Link to="/sign-in" search={{ mode: "register" }} onClick={() => setOpen(false)}>
-                    Register pet
-                  </Link>
-                </Button>
-                <Button asChild size="lg" variant="soft">
-                  <Link to="/sign-in" onClick={() => setOpen(false)}>
-                    Sign in
-                  </Link>
-                </Button>
+                {isAuthenticated ? (
+                  <Button asChild size="lg">
+                    <Link to="/dashboard" onClick={() => setOpen(false)}>
+                      Dashboard
+                    </Link>
+                  </Button>
+                ) : (
+                  <>
+                    <Button asChild size="lg">
+                      <Link to="/sign-in" search={{ mode: "register" }} onClick={() => setOpen(false)}>
+                        Register pet
+                      </Link>
+                    </Button>
+                    <Button asChild size="lg" variant="soft">
+                      <Link to="/sign-in" onClick={() => setOpen(false)}>
+                        Sign in
+                      </Link>
+                    </Button>
+                  </>
+                )}
               </div>
             </SheetContent>
           </Sheet>

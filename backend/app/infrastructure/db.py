@@ -86,6 +86,7 @@ engine_kwargs: dict[str, Any] = {
 if "sqlite" not in clean_db_url:
     engine_kwargs["pool_size"] = settings.DB_POOL_SIZE
     engine_kwargs["max_overflow"] = settings.DB_MAX_OVERFLOW
+    engine_kwargs["pool_timeout"] = 15
 
 engine = create_async_engine(clean_db_url, **engine_kwargs)
 AsyncSessionLocal = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)

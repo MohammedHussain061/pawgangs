@@ -12,6 +12,7 @@ import httpx
 import pytest
 from fastapi import HTTPException
 from pydantic import ValidationError
+from sqlalchemy import String, Table
 
 from app.core.config import settings
 from app.modules.commerce.models import Order, OrderItem, Payment
@@ -62,6 +63,54 @@ def test_shipping_address_validation_and_indian_phone_normalization() -> None:
             city="Bengaluru",
             state="Karnataka",
             postal_code="56003",  # not 6 digits
+        )
+
+
+def test_shipping_address_international_validation() -> None:
+    us_addr = ShippingAddressRequest(
+        full_name="Jane O'Connor",
+        phone="+1 (415) 555-2671",
+        email="jane@example.com",
+        address_line1="500 Howard Street",
+        city="San Francisco",
+        state="California",
+        postal_code="94105",
+        country="US",
+    )
+    assert us_addr.country == "US"
+    assert us_addr.phone == "+14155552671"
+
+    ae_addr = ShippingAddressRequest(
+        full_name="Aisha Al Mansoori",
+        phone="+971501234567",
+        address_line1="Sheikh Zayed Road",
+        city="Dubai",
+        state="Dubai",
+        postal_code="",
+        country="AE",
+    )
+    assert ae_addr.country == "AE"
+
+    with pytest.raises(ValidationError):
+        ShippingAddressRequest(
+            full_name="Test User",
+            phone="98765abc10",
+            address_line1="500 Howard Street",
+            city="San Francisco",
+            state="California",
+            postal_code="94105",
+            country="US",
+        )
+
+    with pytest.raises(ValidationError):
+        ShippingAddressRequest(
+            full_name="Test User",
+            phone="+14155552671",
+            address_line1="500 Howard Street",
+            city="San Francisco",
+            state="California",
+            postal_code="INVALID",
+            country="US",
         )
 
 
@@ -134,7 +183,9 @@ async def test_razorpay_initiate_verify_fetch_and_webhook_raw_bytes() -> None:
         assert init_res.provider_order_id == "order_Rzp123456"
         assert init_res.checkout_payload["key_id"] == "rzp_test_123"
         assert "key_secret" not in init_res.checkout_payload
-        assert captured_requests[0][2]["amount"] == 249900
+        captured_payload = captured_requests[0][2]
+        assert captured_payload is not None
+        assert captured_payload["amount"] == 249900
 
         valid_sig = hmac.new(
             b"rzp_secret_abc",
@@ -300,14 +351,19 @@ def test_order_and_payment_orm_alignment_with_revision_018() -> None:
     """Verify Order and Payment SQLAlchemy metadata matches Alembic revision 018."""
     orders_table = Order.__table__
     assert orders_table.c["user_id"].nullable is True
-    assert orders_table.c["guest_email"].nullable is True
-    assert orders_table.c["guest_email"].type.length == 320
-    assert orders_table.c["guest_phone"].nullable is True
-    assert orders_table.c["guest_phone"].type.length == 20
-    assert orders_table.c["guest_access_token_hash"].nullable is True
-    assert orders_table.c["guest_access_token_hash"].type.length == 64
+    for col_name, expected_length in (
+        ("guest_email", 320),
+        ("guest_phone", 20),
+        ("guest_access_token_hash", 64),
+    ):
+        col = orders_table.c[col_name]
+        assert col.nullable is True
+        assert isinstance(col.type, String)
+        assert col.type.length == expected_length
 
-    payments_indexes = {idx.name: idx for idx in Payment.__table__.indexes}
+    payments_table = Payment.__table__
+    assert isinstance(payments_table, Table)
+    payments_indexes = {idx.name: idx for idx in payments_table.indexes}
     assert "uq_payments_provider_order_id" in payments_indexes
     assert payments_indexes["uq_payments_provider_order_id"].unique is True
     assert "uq_payments_provider_payment_id" in payments_indexes
