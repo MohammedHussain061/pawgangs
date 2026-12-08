@@ -72,11 +72,14 @@ from app.modules.auth.schemas import (
     RefreshRequest,
     RegisterRequest,
     RegisterResponse,
+    ResetPasswordOtpRequest,
     ResetPasswordRequest,
     ResetPasswordResponse,
     TokenResponse,
     UpdateAccountSettingsRequest,
     UserStatusResponse,
+    VerifyPasswordResetOtpRequest,
+    VerifyPasswordResetOtpResponse,
     WebLoginRequest,
 )
 from app.modules.auth.security import (
@@ -93,9 +96,12 @@ from app.modules.auth.services import (
     refresh_access_token,
     register_user,
     request_password_reset,
+    request_password_reset_otp,
     resend_email_verification,
+    reset_password_with_otp,
     reset_password_with_token,
     verify_email,
+    verify_password_reset_otp,
 )
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -1543,6 +1549,102 @@ async def reset_password(
             db,
             redis_conn,
             token=request.token,
+            new_password=request.new_password,
+        )
+        return ResetPasswordResponse(message=res["message"])
+    except SessionRevocationError:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Session revocation service temporarily unavailable",
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+
+
+@router.post(
+    "/password/forgot-otp",
+    response_model=ForgotPasswordResponse,
+    summary="Request a 6-digit password reset OTP email",
+)
+async def forgot_password_otp(
+    http_request: Request,
+    request: ForgotPasswordRequest,
+    db: AsyncSession = Depends(get_db),
+    redis_conn: redis.Redis = Depends(get_redis),
+) -> ForgotPasswordResponse:
+    """Send a 6-digit password reset OTP email. Always returns a generic response."""
+    client_ip = extract_client_ip(http_request)
+    res = await request_password_reset_otp(
+        db,
+        redis_conn,
+        email=request.email,
+        client_ip=client_ip,
+    )
+    return ForgotPasswordResponse(message=res["message"])
+
+
+@router.post(
+    "/password/verify-otp",
+    response_model=VerifyPasswordResetOtpResponse,
+    summary="Verify a 6-digit password reset OTP",
+)
+async def verify_password_otp(
+    http_request: Request,
+    request: VerifyPasswordResetOtpRequest,
+    db: AsyncSession = Depends(get_db),
+    redis_conn: redis.Redis = Depends(get_redis),
+) -> VerifyPasswordResetOtpResponse:
+    """Verify a password reset OTP before password change."""
+    client_ip = extract_client_ip(http_request)
+    await check_rate_limit(
+        redis_conn,
+        key=f"rl:pw_reset_otp_verify:ip:{hmac_identifier(client_ip)}",
+        limit=10,
+        window_seconds=900,
+    )
+    try:
+        res = await verify_password_reset_otp(
+            db,
+            redis_conn,
+            email=request.email,
+            otp=request.otp,
+        )
+        return VerifyPasswordResetOtpResponse(valid=res["valid"], message=res["message"])
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+
+
+@router.post(
+    "/password/reset-otp",
+    response_model=ResetPasswordResponse,
+    summary="Reset password using a 6-digit email OTP",
+)
+async def reset_password_otp(
+    http_request: Request,
+    request: ResetPasswordOtpRequest,
+    db: AsyncSession = Depends(get_db),
+    redis_conn: redis.Redis = Depends(get_redis),
+) -> ResetPasswordResponse:
+    """Verify and consume a single-use password reset OTP and update user password."""
+    client_ip = extract_client_ip(http_request)
+    await check_rate_limit(
+        redis_conn,
+        key=f"rl:pw_reset_otp_confirm:ip:{hmac_identifier(client_ip)}",
+        limit=10,
+        window_seconds=900,
+    )
+    try:
+        res = await reset_password_with_otp(
+            db,
+            redis_conn,
+            email=request.email,
+            otp=request.otp,
             new_password=request.new_password,
         )
         return ResetPasswordResponse(message=res["message"])

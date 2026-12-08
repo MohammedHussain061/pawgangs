@@ -71,7 +71,11 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     # Startup
     logger.info("Application starting up")
     # Emit non-sensitive configuration summary at startup for observability
-    readiness_issues = settings.production_readiness_issues()
+    readiness_issues = (
+        settings.production_readiness_issues()
+        if settings.is_production
+        else (settings.staging_readiness_issues() if settings.is_staging else settings.production_readiness_issues())
+    )
     logger.info(
         "Startup configuration summary",
         extra={
@@ -85,7 +89,12 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     )
     if readiness_issues:
         for issue in readiness_issues:
-            logger.warning("Production readiness issue: %s", issue)
+            logger.warning("Readiness issue (%s): %s", settings.ENVIRONMENT, issue)
+        if settings.is_production or settings.is_staging:
+            raise RuntimeError(
+                f"{settings.ENVIRONMENT.title()} startup blocked by {len(readiness_issues)} readiness issue(s): "
+                + "; ".join(readiness_issues)
+            )
     worker_task: asyncio.Task | None = None
     if settings.ENABLE_IN_PROCESS_OUTBOX_WORKER:
         worker_task = asyncio.create_task(run_outbox_worker())

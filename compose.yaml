@@ -27,8 +27,12 @@ services:
       - EMAIL_PROVIDER=${EMAIL_PROVIDER:-smtp}
       - SMTP_HOST=${SMTP_HOST:-mailpit}
       - SMTP_PORT=${SMTP_PORT:-1025}
+      - SMTP_USE_TLS=${SMTP_USE_TLS:-false}
+      - SMTP_USERNAME=${SMTP_USERNAME:-}
+      - SMTP_PASSWORD=${SMTP_PASSWORD:-}
       - SMTP_FROM_EMAIL=${SMTP_FROM_EMAIL:-noreply@pawgangs.local}
       - SMTP_FROM_NAME=${SMTP_FROM_NAME:-Pawgangs}
+      - EMAIL_PAW_BADGE_URL=${EMAIL_PAW_BADGE_URL:-}
       - FRONTEND_BASE_URL=${FRONTEND_BASE_URL:-http://localhost:8787}
       - COMMERCE_CHECKOUT_ENABLED=${COMMERCE_CHECKOUT_ENABLED:-false}
       - COMMERCE_SHIPPING_MINOR_UNITS=${COMMERCE_SHIPPING_MINOR_UNITS:-0}
@@ -72,8 +76,12 @@ services:
       - EMAIL_PROVIDER=${EMAIL_PROVIDER:-smtp}
       - SMTP_HOST=${SMTP_HOST:-mailpit}
       - SMTP_PORT=${SMTP_PORT:-1025}
+      - SMTP_USE_TLS=${SMTP_USE_TLS:-false}
+      - SMTP_USERNAME=${SMTP_USERNAME:-}
+      - SMTP_PASSWORD=${SMTP_PASSWORD:-}
       - SMTP_FROM_EMAIL=${SMTP_FROM_EMAIL:-noreply@pawgangs.local}
       - SMTP_FROM_NAME=${SMTP_FROM_NAME:-Pawgangs}
+      - EMAIL_PAW_BADGE_URL=${EMAIL_PAW_BADGE_URL:-}
       - FRONTEND_BASE_URL=${FRONTEND_BASE_URL:-http://localhost:8787}
     healthcheck:
       test: ["CMD", "python", "-c", "import asyncio; from scripts.notification_worker import check_worker_health; raise SystemExit(0 if asyncio.run(check_worker_health()) else 1)"]

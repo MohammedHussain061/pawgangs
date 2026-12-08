@@ -262,6 +262,42 @@ class ResetPasswordResponse(BaseModel):
     message: str = "Password has been reset successfully. Please log in with your new password."
 
 
+class VerifyPasswordResetOtpRequest(BaseModel):
+    email: EmailStr = Field(description="Account email address")
+    otp: str = Field(min_length=6, max_length=6, pattern=r"^\d{6}$", description="6-digit OTP code")
+
+
+class VerifyPasswordResetOtpResponse(BaseModel):
+    valid: bool = True
+    message: str = "Password reset code verified."
+
+
+class ResetPasswordOtpRequest(BaseModel):
+    email: EmailStr = Field(description="Account email address")
+    otp: str = Field(min_length=6, max_length=6, pattern=r"^\d{6}$", description="6-digit OTP code")
+    new_password: str = Field(
+        min_length=15,
+        max_length=128,
+        description="New password (minimum 15 characters)",
+    )
+    confirm_password: str = Field(
+        min_length=15,
+        max_length=128,
+        description="Confirmation of new password",
+    )
+
+    @field_validator("new_password")
+    @classmethod
+    def validate_password_complexity(cls, v: str) -> str:
+        return _validate_new_password(v)
+
+    @model_validator(mode="after")
+    def check_passwords_match(self) -> "ResetPasswordOtpRequest":
+        if self.new_password != self.confirm_password:
+            raise ValueError("Passwords do not match")
+        return self
+
+
 class ChangePasswordRequest(BaseModel):
     current_password: str = Field(
         min_length=1,

@@ -1,11 +1,14 @@
 services:
   api:
-    depends_on: !reset []
+    depends_on: !override
+      redis:
+        condition: service_healthy
     ports: !override
       - "127.0.0.1:8001:8000"
     networks:
-      - furrever-local
+      - cloud-net
     environment:
+      ENVIRONMENT: ${ENVIRONMENT:?Set ENVIRONMENT=staging or ENVIRONMENT=production for cloud deployment}
       DATABASE_URL: ${COMPOSE_DATABASE_URL:?Set COMPOSE_DATABASE_URL to the Supabase Session Pooler URL}
       DB_POOL_MODE: session
       DB_POOL_SIZE: "3"
@@ -13,10 +16,34 @@ services:
       DB_SSL_MODE: verify-full
       DB_SSL_CA_FILE: /run/certs/supabase-root-ca.pem
       LOCAL_STORAGE_DIR: /app/data/cloud-uploads
-      REDIS_URL: redis://redis:6379/1
-      EMAIL_PROVIDER: smtp
-      SMTP_HOST: mailpit
-      SMTP_PORT: "1025"
+      REDIS_URL: ${CLOUD_REDIS_URL:-redis://:${CLOUD_REDIS_PASSWORD}@redis:6379/1}
+      ENABLE_IN_PROCESS_OUTBOX_WORKER: "false"
+      SCAN_ALERT_EMAIL_ENABLED: ${SCAN_ALERT_EMAIL_ENABLED:-false}
+      SCAN_ALERT_SMS_ENABLED: ${SCAN_ALERT_SMS_ENABLED:-false}
+      JWT_SIGNING_KEY: ${JWT_SIGNING_KEY:?Set JWT_SIGNING_KEY for cloud/production}
+      RATE_LIMIT_HMAC_KEY: ${RATE_LIMIT_HMAC_KEY:?Set RATE_LIMIT_HMAC_KEY for cloud/production}
+      OTP_HMAC_KEY: ${OTP_HMAC_KEY:?Set OTP_HMAC_KEY for cloud/production}
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-["localhost","127.0.0.1"]}
+      FRONTEND_BASE_URL: ${FRONTEND_BASE_URL:-http://localhost:8080}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-["http://localhost:8080"]}
+      EMAIL_PROVIDER: ${EMAIL_PROVIDER:?Set EMAIL_PROVIDER=smtp for cloud/production (Mailpit is disabled)}
+      SMTP_HOST: ${SMTP_HOST:?Set SMTP_HOST=smtp.gmail.com for cloud/production}
+      SMTP_PORT: ${SMTP_PORT:?Set SMTP_PORT=587 for cloud/production}
+      SMTP_USE_TLS: ${SMTP_USE_TLS:?Set SMTP_USE_TLS=true for cloud/production}
+      SMTP_USERNAME: ${SMTP_USERNAME:?Set SMTP_USERNAME for cloud/production}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:?Set SMTP_PASSWORD for cloud/production}
+      SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL:?Set SMTP_FROM_EMAIL for cloud/production}
+      SMTP_FROM_NAME: ${SMTP_FROM_NAME:-Pawgangs}
+      WHATSAPP_PROVIDER: ${WHATSAPP_PROVIDER:-logging}
+      TWILIO_ACCOUNT_SID: ${TWILIO_ACCOUNT_SID:-}
+      TWILIO_AUTH_TOKEN: ${TWILIO_AUTH_TOKEN:-}
+      TWILIO_WHATSAPP_FROM_NUMBER: ${TWILIO_WHATSAPP_FROM_NUMBER:-}
+      TWILIO_MESSAGING_SERVICE_SID: ${TWILIO_MESSAGING_SERVICE_SID:-}
+      TWILIO_WHATSAPP_CONTENT_SID: ${TWILIO_WHATSAPP_CONTENT_SID:-}
+      TWILIO_WHATSAPP_AUTH_CONTENT_SID: ${TWILIO_WHATSAPP_AUTH_CONTENT_SID:-}
+      TWILIO_STATUS_CALLBACK_URL: ${TWILIO_STATUS_CALLBACK_URL:-}
+      GOOGLE_MAPS_BROWSER_API_KEY: ${GOOGLE_MAPS_BROWSER_API_KEY:-}
+      GOOGLE_MAPS_GEOCODING_API_KEY: ${GOOGLE_MAPS_GEOCODING_API_KEY:-}
     volumes: !override
       - type: bind
         source: ${SUPABASE_CA_HOST_PATH:?Set SUPABASE_CA_HOST_PATH to the downloaded CA certificate}
@@ -27,26 +54,81 @@ services:
         target: /app/data/cloud-uploads
 
   worker:
-    depends_on: !reset []
+    profiles:
+      - background-worker
+    depends_on: !override
+      redis:
+        condition: service_healthy
     networks:
-      - furrever-local
+      - cloud-net
     environment:
+      ENVIRONMENT: ${ENVIRONMENT:?Set ENVIRONMENT=staging or ENVIRONMENT=production for cloud deployment}
       DATABASE_URL: ${COMPOSE_DATABASE_URL:?Set COMPOSE_DATABASE_URL to the Supabase Session Pooler URL}
       DB_POOL_MODE: session
       DB_POOL_SIZE: "3"
       DB_MAX_OVERFLOW: "2"
       DB_SSL_MODE: verify-full
       DB_SSL_CA_FILE: /run/certs/supabase-root-ca.pem
-      REDIS_URL: redis://redis:6379/1
-      EMAIL_PROVIDER: smtp
-      SMTP_HOST: mailpit
-      SMTP_PORT: "1025"
-    volumes:
+      REDIS_URL: ${CLOUD_REDIS_URL:-redis://:${CLOUD_REDIS_PASSWORD}@redis:6379/1}
+      SCAN_ALERT_EMAIL_ENABLED: ${SCAN_ALERT_EMAIL_ENABLED:-false}
+      SCAN_ALERT_SMS_ENABLED: ${SCAN_ALERT_SMS_ENABLED:-false}
+      JWT_SIGNING_KEY: ${JWT_SIGNING_KEY:?Set JWT_SIGNING_KEY for cloud/production}
+      RATE_LIMIT_HMAC_KEY: ${RATE_LIMIT_HMAC_KEY:?Set RATE_LIMIT_HMAC_KEY for cloud/production}
+      OTP_HMAC_KEY: ${OTP_HMAC_KEY:?Set OTP_HMAC_KEY for cloud/production}
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-["localhost","127.0.0.1"]}
+      FRONTEND_BASE_URL: ${FRONTEND_BASE_URL:-http://localhost:8080}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-["http://localhost:8080"]}
+      EMAIL_PROVIDER: ${EMAIL_PROVIDER:?Set EMAIL_PROVIDER=smtp for cloud/production (Mailpit is disabled)}
+      SMTP_HOST: ${SMTP_HOST:?Set SMTP_HOST=smtp.gmail.com for cloud/production}
+      SMTP_PORT: ${SMTP_PORT:?Set SMTP_PORT=587 for cloud/production}
+      SMTP_USE_TLS: ${SMTP_USE_TLS:?Set SMTP_USE_TLS=true for cloud/production}
+      SMTP_USERNAME: ${SMTP_USERNAME:?Set SMTP_USERNAME for cloud/production}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:?Set SMTP_PASSWORD for cloud/production}
+      SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL:?Set SMTP_FROM_EMAIL for cloud/production}
+      SMTP_FROM_NAME: ${SMTP_FROM_NAME:-Pawgangs}
+      WHATSAPP_PROVIDER: ${WHATSAPP_PROVIDER:-logging}
+      TWILIO_ACCOUNT_SID: ${TWILIO_ACCOUNT_SID:-}
+      TWILIO_AUTH_TOKEN: ${TWILIO_AUTH_TOKEN:-}
+      TWILIO_WHATSAPP_FROM_NUMBER: ${TWILIO_WHATSAPP_FROM_NUMBER:-}
+      TWILIO_MESSAGING_SERVICE_SID: ${TWILIO_MESSAGING_SERVICE_SID:-}
+      TWILIO_WHATSAPP_CONTENT_SID: ${TWILIO_WHATSAPP_CONTENT_SID:-}
+      TWILIO_WHATSAPP_AUTH_CONTENT_SID: ${TWILIO_WHATSAPP_AUTH_CONTENT_SID:-}
+      TWILIO_STATUS_CALLBACK_URL: ${TWILIO_STATUS_CALLBACK_URL:-}
+      GOOGLE_MAPS_BROWSER_API_KEY: ${GOOGLE_MAPS_BROWSER_API_KEY:-}
+      GOOGLE_MAPS_GEOCODING_API_KEY: ${GOOGLE_MAPS_GEOCODING_API_KEY:-}
+    volumes: !override
       - type: bind
         source: ${SUPABASE_CA_HOST_PATH:?Set SUPABASE_CA_HOST_PATH to the downloaded CA certificate}
         target: /run/certs/supabase-root-ca.pem
         read_only: true
+
+  redis:
+    ports: !reset []
+    networks:
+      - cloud-net
+    environment:
+      CLOUD_REDIS_PASSWORD: ${CLOUD_REDIS_PASSWORD:?Set CLOUD_REDIS_PASSWORD for cloud Redis authentication}
+    command: [ "sh", "-c", "exec redis-server --appendonly yes --requirepass \"$CLOUD_REDIS_PASSWORD\"" ]
+    healthcheck: !override
+      test: [ "CMD-SHELL", "REDISCLI_AUTH=\"$CLOUD_REDIS_PASSWORD\" redis-cli ping | grep -q PONG" ]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    volumes: !override
+      - cloud_redis_data:/data
+
+  db:
+    profiles: [ "local-only" ]
+
+  minio:
+    profiles: [ "local-only" ]
+
+  mailpit:
+    profiles: [ "local-only" ]
+
+volumes:
+  cloud_redis_data:
+
 networks:
-  furrever-local:
-    external: true
-    name: furrever_default
+  cloud-net:
+    name: pawgangs_cloud_net

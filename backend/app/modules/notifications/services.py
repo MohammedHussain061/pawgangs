@@ -1,6 +1,7 @@
 """Service layer for persistent in-dashboard notifications and transactional outbox processing."""
 
 import logging
+import math
 import uuid
 from datetime import UTC, datetime, timedelta
 
@@ -9,8 +10,10 @@ from sqlalchemy import and_, func, or_, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.modules.auth.models import User
 from app.modules.email.provider import EmailProvider, get_email_provider
+from app.modules.finder.geospatial import generalize_coordinates
 from app.modules.finder.models import ScanEvent
 from app.modules.notifications.models import Notification, NotificationOutbox
 from app.modules.notifications.schemas import (
@@ -35,6 +38,51 @@ NOTIFICATION_THROTTLE_WINDOW_SECONDS = 120
 # Claim lease for in-flight outbox tasks; exceeds provider HTTP timeouts (10s) so
 # crashed workers can be reclaimed without starving healthy dispatches.
 PROCESSING_LEASE_SECONDS = 120
+MIN_STATIC_MAP_PRIVACY_RADIUS_METERS = 5000
+
+
+def build_generalized_static_map_url(
+    generalized_latitude: float | None,
+    generalized_longitude: float | None,
+    uncertainty_radius_meters: int | None = None,
+) -> str | None:
+    """Build a privacy-preserving zoom-12 OSM tile preview URL from generalized (>=5 km) coordinates."""
+    if generalized_latitude is None or generalized_longitude is None:
+        return None
+    enforced_radius = max(
+        MIN_STATIC_MAP_PRIVACY_RADIUS_METERS,
+        uncertainty_radius_meters or MIN_STATIC_MAP_PRIVACY_RADIUS_METERS,
+    )
+    gen_lat, gen_lon, _ = generalize_coordinates(
+        float(generalized_latitude),
+        float(generalized_longitude),
+        device_accuracy_meters=float(enforced_radius),
+    )
+    zoom = 12
+    n = 2**zoom
+    xtile = max(0, min(n - 1, int((gen_lon + 180.0) / 360.0 * n)))
+    lat_clamped = max(-85.0511, min(85.0511, gen_lat))
+    lat_rad = math.radians(lat_clamped)
+    ytile = max(
+        0,
+        min(
+            n - 1,
+            int((1.0 - math.asinh(math.tan(lat_rad)) / math.pi) / 2.0 * n),
+        ),
+    )
+    return f"https://tile.openstreetmap.org/{zoom}/{xtile}/{ytile}.png"
+
+
+def build_scan_details_url(dashboard_url: str) -> str:
+    """Normalize any dashboard/base URL to the active frontend /dashboard/scans route."""
+    clean = dashboard_url.rstrip("/")
+    if clean.endswith("/dashboard/scans"):
+        return clean
+    if clean.endswith("/dashboard"):
+        return f"{clean}/scans"
+    if clean.endswith("/scans"):
+        return f"{clean[:-len('/scans')]}/dashboard/scans"
+    return f"{clean}/dashboard/scans"
 
 
 async def create_scan_notification_and_outbox(
@@ -101,33 +149,35 @@ async def create_scan_notification_and_outbox(
         scan_time_iso = now.isoformat()
         scan_time_str = now.strftime("%Y-%m-%d %H:%M UTC")
 
-        # Channel 1: Email Outbox (always scheduled for owner's registered email)
-        email_outbox = NotificationOutbox(
-            id=uuid.uuid4(),
-            owner_id=owner.id,
-            scan_event_id=scan.id,
-            tag_id=tag.id,
-            notification_type="scan_alert_email",
-            recipient=owner.email,
-            payload={
-                "pet_name": pet.name,
-                "scan_time": scan_time_iso,
-                "coarse_location": coarse_loc or "Location not shared",
-                "dashboard_url": dashboard_url,
-                "tag_serial": tag.display_serial,
-            },
-            status="pending",
-            attempts=0,
-            max_attempts=5,
-            next_attempt_at=now,
-            created_at=now,
-        )
-        db.add(email_outbox)
-        created_outboxes.append(email_outbox)
+        # Channel 1: Email Outbox (scheduled only when scan-alert email is enabled)
+        if settings.SCAN_ALERT_EMAIL_ENABLED:
+            email_outbox = NotificationOutbox(
+                id=uuid.uuid4(),
+                owner_id=owner.id,
+                scan_event_id=scan.id,
+                tag_id=tag.id,
+                notification_type="scan_alert_email",
+                recipient=owner.email,
+                payload={
+                    "pet_name": pet.name,
+                    "scan_time": scan_time_iso,
+                    "coarse_location": coarse_loc or "Location not shared",
+                    "dashboard_url": dashboard_url,
+                    "tag_serial": tag.display_serial,
+                },
+                status="pending",
+                attempts=0,
+                max_attempts=5,
+                next_attempt_at=now,
+                created_at=now,
+            )
+            db.add(email_outbox)
+            created_outboxes.append(email_outbox)
 
-        # Channel 2: SMS Outbox (scheduled ONLY if owner has verified phone AND explicit sms_alerts_enabled)
+        # Channel 2: SMS Outbox (scheduled ONLY if enabled, verified phone AND explicit sms_alerts_enabled)
         if (
-            owner.phone_verified_at
+            settings.SCAN_ALERT_SMS_ENABLED
+            and owner.phone_verified_at
             and owner.phone_number
             and getattr(owner, "sms_alerts_enabled", False)
         ):
@@ -165,10 +215,30 @@ async def create_scan_notification_and_outbox(
             and getattr(owner, "is_whatsapp_enabled", False)
             and getattr(owner, "whatsapp_alerts_enabled", False)
         ):
-            wa_text = (
-                f"Furever Alert: Someone just checked {pet.name}'s tag at {scan_time_str}. "
-                f"Dashboard: {dashboard_url}"
+            approx_area = coarse_loc or "Location not shared"
+            scan_details_url = build_scan_details_url(dashboard_url)
+            static_map_url = (
+                build_generalized_static_map_url(
+                    scan.generalized_latitude,
+                    scan.generalized_longitude,
+                    scan.uncertainty_radius_meters,
+                )
+                if location_shared
+                else None
             )
+            wa_text = (
+                f"Pawgangs Alert: Someone just checked {pet.name}'s tag at {scan_time_str}.\n"
+                f"Approximate area: {approx_area}\n"
+                f"View scan details: {scan_details_url}"
+            )
+            wa_content_vars: dict[str, str] = {
+                "1": pet.name,
+                "2": scan_time_str,
+                "3": approx_area,
+                "4": scan_details_url,
+            }
+            if static_map_url:
+                wa_content_vars["5"] = static_map_url
             wa_outbox = NotificationOutbox(
                 id=uuid.uuid4(),
                 owner_id=owner.id,
@@ -179,14 +249,12 @@ async def create_scan_notification_and_outbox(
                 payload={
                     "pet_name": pet.name,
                     "scan_time": scan_time_iso,
-                    "dashboard_url": dashboard_url,
+                    "coarse_location": approx_area,
+                    "dashboard_url": scan_details_url,
+                    "static_map_url": static_map_url,
                     "tag_serial": tag.display_serial,
                     "message_text": wa_text,
-                    "content_variables": {
-                        "1": pet.name,
-                        "2": scan_time_str,
-                        "3": dashboard_url,
-                    },
+                    "content_variables": wa_content_vars,
                 },
                 status="pending",
                 attempts=0,
@@ -422,6 +490,16 @@ async def process_outbox_queue(
         try:
             success = False
             if notif_type == "scan_alert_email":
+                if not settings.SCAN_ALERT_EMAIL_ENABLED:
+                    task.status = "cancelled"
+                    task.last_error = "Cancelled: scan_alert_email channel disabled by configuration"
+                    task.recipient = "[redacted]"
+                    task.payload = {}
+                    try:
+                        await db.commit()
+                    except SQLAlchemyError:
+                        await db.rollback()
+                    continue
                 success = await email_provider.send_scan_alert_email(
                     to_email=task.recipient,
                     pet_name=payload.get("pet_name", "your pet"),
@@ -430,6 +508,16 @@ async def process_outbox_queue(
                     dashboard_url=payload.get("dashboard_url", "http://localhost:3000/dashboard"),
                 )
             elif notif_type == "scan_alert_sms":
+                if not settings.SCAN_ALERT_SMS_ENABLED:
+                    task.status = "cancelled"
+                    task.last_error = "Cancelled: scan_alert_sms channel disabled by configuration"
+                    task.recipient = "[redacted]"
+                    task.payload = {}
+                    try:
+                        await db.commit()
+                    except SQLAlchemyError:
+                        await db.rollback()
+                    continue
                 msg = payload.get("message_text") or (
                     f"Furever Alert: Someone just checked {payload.get('pet_name', 'your pet')}'s tag. "
                     f"Dashboard: {payload.get('dashboard_url', 'http://localhost:3000/dashboard')}"
@@ -448,6 +536,7 @@ async def process_outbox_queue(
                     to_phone=task.recipient,
                     message=msg,
                     content_variables=content_vars,
+                    media_url=payload.get("static_map_url"),
                 )
             else:
                 logger.warning("Unsupported notification_type %s for outbox %s", notif_type, task_id)

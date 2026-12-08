@@ -278,6 +278,7 @@ class WhatsAppProvider(ABC):
         to_phone: str,
         message: str,
         content_variables: dict[str, str] | None = None,
+        media_url: str | None = None,
     ) -> bool:
         """Send an urgent scan alert WhatsApp message to the pet owner.
 
@@ -310,13 +311,15 @@ class LoggingWhatsAppProvider(WhatsAppProvider):
         to_phone: str,
         message: str,
         content_variables: dict[str, str] | None = None,
+        media_url: str | None = None,
     ) -> bool:
         masked = mask_phone_number(to_phone)
         logger.info(
-            "DEV WHATSAPP: Scan alert dispatched to %s | message=%s | variables=%s",
+            "DEV WHATSAPP: Scan alert dispatched to %s | message=%s | variables=%s | media_url=%s",
             masked,
             message,
             content_variables,
+            media_url,
         )
         return True
 
@@ -350,14 +353,16 @@ class InMemoryWhatsAppProvider(WhatsAppProvider):
         to_phone: str,
         message: str,
         content_variables: dict[str, str] | None = None,
+        media_url: str | None = None,
     ) -> bool:
-        self.sent_messages.append(
-            {
-                "to_phone": to_phone,
-                "message": message,
-                "type": "scan_alert",
-            }
-        )
+        entry: dict[str, str] = {
+            "to_phone": to_phone,
+            "message": message,
+            "type": "scan_alert",
+        }
+        if media_url:
+            entry["media_url"] = media_url
+        self.sent_messages.append(entry)
         return True
 
     def clear(self) -> None:
@@ -461,6 +466,7 @@ class TwilioWhatsAppProvider(WhatsAppProvider):
         to_phone: str,
         message: str,
         content_variables: dict[str, str] | None = None,
+        media_url: str | None = None,
     ) -> bool:
         if not self.account_sid or not self.auth_token:
             logger.warning("[DEV SIMULATED] Twilio WhatsApp provider credentials unconfigured. Returning False safely.")
@@ -490,6 +496,8 @@ class TwilioWhatsAppProvider(WhatsAppProvider):
                 data["ContentVariables"] = json.dumps(content_variables)
         else:
             data["Body"] = message
+            if media_url:
+                data["MediaUrl"] = media_url
 
         if self.status_callback_url:
             data["StatusCallback"] = self.status_callback_url

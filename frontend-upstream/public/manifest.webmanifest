@@ -1,0 +1,20 @@
+{
+  "name": "Pawgangs — Smart NFC pet tags & collars",
+  "short_name": "Pawgangs",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FDF8EE",
+  "theme_color": "#4a4a8a",
+  "icons": [
+    {
+      "src": "/icon-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/icon-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

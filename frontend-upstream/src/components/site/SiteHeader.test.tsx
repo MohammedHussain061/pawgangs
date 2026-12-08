@@ -1,8 +1,11 @@
+import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { Logo } from "@/components/site/Logo";
+import { SiteFooter } from "@/components/site/SiteFooter";
 import { SiteHeader } from "@/components/site/SiteHeader";
 import * as api from "@/lib/api";
 
@@ -89,5 +92,55 @@ describe("Logo & SiteHeader authentication preservation", () => {
     const signInLink = await screen.findByRole("link", { name: /^Sign in$/i });
     expect(signInLink.getAttribute("href")).toBe("/sign-in");
     expect(screen.getByRole("link", { name: /Register pet/i })).toBeTruthy();
+  });
+
+  it("Logo renders the official uncropped transparent logo asset without the legacy SVG badge", () => {
+    renderWithQuery(<Logo />);
+
+    const img = screen.getByRole("img", { name: "Pawgangs official logo" });
+    expect(img.getAttribute("src")).toBe("/pawgangs-official-logo-transparent.png");
+    expect(img.className).not.toContain("rounded-full");
+    expect(img.className).toContain("object-contain");
+    expect(document.querySelector("svg")).toBeNull();
+  });
+
+  it("SiteHeader and SiteFooter render the official Pawgangs logo", () => {
+    vi.spyOn(api, "getCurrentUser").mockResolvedValue(null);
+    renderWithQuery(
+      <>
+        <SiteHeader />
+        <SiteFooter />
+      </>,
+    );
+
+    const logos = screen.getAllByRole("img", { name: "Pawgangs official logo" });
+    expect(logos.length).toBeGreaterThanOrEqual(2);
+    for (const img of logos) {
+      expect(img.getAttribute("src")).toBe("/pawgangs-official-logo-transparent.png");
+    }
+  });
+
+  it("public directory contains all referenced favicon, apple-touch, and manifest assets", () => {
+    const publicDir = resolve(process.cwd(), "public");
+    for (const file of [
+      "pawgangs-official-logo-transparent.png",
+      "favicon.ico",
+      "favicon-16x16.png",
+      "favicon-32x32.png",
+      "apple-touch-icon.png",
+      "icon-192x192.png",
+      "icon-512x512.png",
+      "manifest.webmanifest",
+    ]) {
+      expect(existsSync(resolve(publicDir, file))).toBe(true);
+    }
+
+    const manifest = JSON.parse(
+      readFileSync(resolve(publicDir, "manifest.webmanifest"), "utf-8"),
+    ) as { icons: Array<{ src: string; sizes: string }> };
+    expect(manifest.icons.map((i) => i.src)).toEqual([
+      "/icon-192x192.png",
+      "/icon-512x512.png",
+    ]);
   });
 });

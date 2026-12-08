@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from pydantic import field_validator, model_validator
+from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ROOT_DIR = Path(__file__).resolve().parent.parent.parent.parent
@@ -47,8 +47,10 @@ class Settings(BaseSettings):
     STORAGE_PROVIDER: str = "local"  # "local", "s3"
     LOCAL_STORAGE_DIR: str = "data/uploads"
 
-    # Background worker configuration
+    # Background worker & notification channel gating
     ENABLE_IN_PROCESS_OUTBOX_WORKER: bool = True
+    SCAN_ALERT_EMAIL_ENABLED: bool = True
+    SCAN_ALERT_SMS_ENABLED: bool = True
 
     # Email provider configuration
     EMAIL_PROVIDER: str = "logging"  # "logging", "smtp", "sendgrid", "in_memory"
@@ -57,9 +59,12 @@ class Settings(BaseSettings):
     SMTP_FROM_EMAIL: str = "noreply@pawgangs.local"
     SMTP_FROM_NAME: str = "Pawgangs"
     SMTP_USE_TLS: bool = False
+    SMTP_USERNAME: str | None = None
+    SMTP_PASSWORD: SecretStr | None = None
     SENDGRID_API_KEY: str | None = None
     SENDGRID_FROM_EMAIL: str = "alerts@furever.pet"
     SENDGRID_FROM_NAME: str = "Furrever Pet Recovery"
+    EMAIL_PAW_BADGE_URL: str | None = None
 
     # SMS & WhatsApp Provider configuration
     SMS_PROVIDER: str = "logging"  # "logging", "twilio", "in_memory"
@@ -210,6 +215,9 @@ class Settings(BaseSettings):
             issues.append("REDIS_URL uses local placeholder credentials")
         if not self.FRONTEND_BASE_URL.startswith("https://"):
             issues.append("FRONTEND_BASE_URL must use https://")
+        low_frontend = self.FRONTEND_BASE_URL.lower()
+        if "localhost" in low_frontend or "127.0.0.1" in low_frontend:
+            issues.append("FRONTEND_BASE_URL cannot point to localhost or 127.0.0.1 in production")
         if "*" in self.CORS_ALLOWED_ORIGINS:
             issues.append("CORS_ALLOWED_ORIGINS cannot contain wildcard '*' with credentials")
         if self._is_placeholder_or_missing(self.GOOGLE_MAPS_BROWSER_API_KEY):
@@ -230,9 +238,105 @@ class Settings(BaseSettings):
             issues.append("TWILIO_STATUS_CALLBACK_URL must use https://")
         if self.STORAGE_PROVIDER == "local" and self._is_placeholder_or_missing(self.LOCAL_STORAGE_DIR):
             issues.append("LOCAL_STORAGE_DIR must be configured for local storage")
-        if self.EMAIL_PROVIDER.lower() == "smtp" or (self.SMTP_HOST or "").lower() == "mailpit":
+        provider_norm = (self.EMAIL_PROVIDER or "").strip().lower()
+        if (self.SMTP_HOST or "").strip().lower() == "mailpit":
             issues.append("Local SMTP/Mailpit email provider cannot be used in production")
+        elif provider_norm == "smtp":
+            issues.extend(self.production_smtp_issues())
+        elif provider_norm == "sendgrid":
+            if self._is_placeholder_or_missing(self.SENDGRID_API_KEY):
+                issues.append("SENDGRID_API_KEY is missing or placeholder")
+        else:
+            issues.append("Production requires an explicit real email provider ('smtp' with Gmail or 'sendgrid')")
         return issues
+
+    def staging_readiness_issues(self) -> list[str]:
+        """Return missing or unsafe configuration items for domainless cloud staging."""
+        issues: list[str] = []
+        if "postgres:postgres@" in self.DATABASE_URL or "/furever_demo" in self.DATABASE_URL.split("?")[0]:
+            issues.append("Staging DATABASE_URL must target external Supabase, not local postgres:postgres or furever_demo")
+        if self.DB_SSL_MODE not in {"verify-ca", "verify-full"}:
+            issues.append("Staging DB_SSL_MODE must be 'verify-ca' or 'verify-full'")
+        if self.DB_SSL_MODE == "verify-full" and self._is_placeholder_or_missing(self.DB_SSL_CA_FILE):
+            issues.append("Staging DB_SSL_CA_FILE is required when DB_SSL_MODE=verify-full")
+        if "redis://localhost" in self.REDIS_URL or "redis://redis:" in self.REDIS_URL:
+            issues.append("Staging REDIS_URL must use authenticated cloud Redis")
+        if not self.JWT_SIGNING_KEY or len(self.JWT_SIGNING_KEY) < 32 or "dev" in self.JWT_SIGNING_KEY:
+            issues.append("Staging JWT_SIGNING_KEY must be at least 32 characters and not a dev key")
+        if not self.RATE_LIMIT_HMAC_KEY or len(self.RATE_LIMIT_HMAC_KEY) < 16 or "dev" in self.RATE_LIMIT_HMAC_KEY:
+            issues.append("Staging RATE_LIMIT_HMAC_KEY must be a non-dev secret key")
+        if not self.OTP_HMAC_KEY or len(self.OTP_HMAC_KEY) < 16 or "dev" in self.OTP_HMAC_KEY:
+            issues.append("Staging OTP_HMAC_KEY must be a non-dev secret key")
+        if self.ALLOWED_HOSTS == ["*"]:
+            issues.append("Staging ALLOWED_HOSTS must be an explicit restricted list, not ['*']")
+        if not self.CORS_ALLOWED_ORIGINS or "*" in self.CORS_ALLOWED_ORIGINS:
+            issues.append("Staging CORS_ALLOWED_ORIGINS must list exact origins without wildcard '*'")
+        if not self.FRONTEND_BASE_URL.startswith(("http://", "https://")):
+            issues.append("Staging FRONTEND_BASE_URL must be a valid http:// or https:// URL")
+        if self.STORAGE_PROVIDER == "local" and self._is_placeholder_or_missing(self.LOCAL_STORAGE_DIR):
+            issues.append("Staging LOCAL_STORAGE_DIR must be configured for persistent uploads")
+        provider_norm = (self.EMAIL_PROVIDER or "").strip().lower()
+        if (self.SMTP_HOST or "").strip().lower() == "mailpit":
+            issues.append("Mailpit cannot be used in staging")
+        elif provider_norm == "smtp":
+            issues.extend(self.production_smtp_issues())
+        elif provider_norm == "sendgrid":
+            if self._is_placeholder_or_missing(self.SENDGRID_API_KEY):
+                issues.append("SENDGRID_API_KEY is missing or placeholder")
+        else:
+            issues.append("Staging requires an explicit real email provider ('smtp' with Gmail or 'sendgrid')")
+        return issues
+
+    def production_smtp_issues(self) -> list[str]:
+        """Return validation issues if SMTP settings do not satisfy secure production Gmail SMTP."""
+        issues: list[str] = []
+        host_norm = (self.SMTP_HOST or "").strip().lower()
+        if host_norm != "smtp.gmail.com":
+            issues.append("Production SMTP_HOST must be smtp.gmail.com (Mailpit/local SMTP is disabled)")
+        if self.SMTP_PORT != 587:
+            issues.append("Production Gmail SMTP requires SMTP_PORT=587")
+        if not self.SMTP_USE_TLS:
+            issues.append("Production Gmail SMTP requires SMTP_USE_TLS=True")
+        has_username = bool(self.SMTP_USERNAME and self.SMTP_USERNAME.strip())
+        has_password = bool(self.SMTP_PASSWORD and self.SMTP_PASSWORD.get_secret_value().strip())
+        if not has_username or not has_password:
+            issues.append("Production Gmail SMTP requires both SMTP_USERNAME and SMTP_PASSWORD")
+        from_email = (self.SMTP_FROM_EMAIL or "").strip().lower()
+        if not from_email or "@" not in from_email or from_email.endswith(".local"):
+            issues.append("Production Gmail SMTP requires a valid non-local SMTP_FROM_EMAIL")
+        return issues
+
+    @field_validator("SMTP_USERNAME", "SMTP_PASSWORD", mode="before")
+    @classmethod
+    def normalize_optional_smtp_credentials(cls, v: object) -> object:
+        """Treat empty or whitespace-only SMTP credential values as unset (None)."""
+        if isinstance(v, str) and not v.strip():
+            return None
+        if isinstance(v, SecretStr) and not v.get_secret_value().strip():
+            return None
+        return v
+
+    @model_validator(mode="after")
+    def validate_smtp_auth_configuration(self) -> "Settings":
+        """Require paired SMTP credentials, TLS for auth, and mandatory auth for Gmail SMTP."""
+        has_username = bool(self.SMTP_USERNAME and self.SMTP_USERNAME.strip())
+        has_password = bool(self.SMTP_PASSWORD and self.SMTP_PASSWORD.get_secret_value().strip())
+        if has_username != has_password:
+            raise ValueError("SMTP_USERNAME and SMTP_PASSWORD must both be configured or both be absent")
+        if has_username and not self.SMTP_USE_TLS:
+            raise ValueError("SMTP_USE_TLS must be enabled when SMTP authentication is configured")
+        host_norm = (self.SMTP_HOST or "").strip().lower()
+        if self.EMAIL_PROVIDER.strip().lower() == "smtp" and host_norm in {
+            "smtp.gmail.com",
+            "smtp.googlemail.com",
+        }:
+            if not has_username or not has_password:
+                raise ValueError(
+                    "Gmail SMTP requires both SMTP_USERNAME and SMTP_PASSWORD to be configured"
+                )
+            if not self.SMTP_USE_TLS:
+                raise ValueError("Gmail SMTP requires SMTP_USE_TLS=True")
+        return self
 
     @field_validator("ALLOWED_HOSTS")
     @classmethod
@@ -268,11 +372,27 @@ class Settings(BaseSettings):
             # Production must not use wildcard ALLOWED_HOSTS
             if self.ALLOWED_HOSTS == ["*"]:
                 raise ValueError("Production ALLOWED_HOSTS must be an explicit list of domains, not ['*']")
+            # Production must never point to local Mailpit or unauthenticated/non-Gmail SMTP
+            smtp_host_norm = (self.SMTP_HOST or "").strip().lower()
+            if smtp_host_norm == "mailpit":
+                raise ValueError("Production SMTP_HOST cannot point to local Mailpit")
+            if self.EMAIL_PROVIDER.strip().lower() == "smtp":
+                smtp_issues = self.production_smtp_issues()
+                if smtp_issues:
+                    raise ValueError(smtp_issues[0])
         return self
+
+    @property
+    def is_staging(self) -> bool:
+        return self.ENVIRONMENT == "staging"
 
     @property
     def is_production(self) -> bool:
         return self.ENVIRONMENT == "production"
+
+    @property
+    def is_deployed(self) -> bool:
+        return self.ENVIRONMENT in {"staging", "production"}
 
 
 settings = Settings()

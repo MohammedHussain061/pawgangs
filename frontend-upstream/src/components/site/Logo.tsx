@@ -24,9 +24,13 @@ export function Logo({ tone = "ink", className }: { tone?: "ink" | "light"; clas
         className,
       )}
     >
-      <span className="grid size-8 place-items-center rounded-full bg-accent text-accent-foreground">
-        <PawMark className="size-4.5" />
-      </span>
+      <img
+        src="/pawgangs-official-logo-transparent.png"
+        alt="Pawgangs official logo"
+        width={36}
+        height={36}
+        className="size-8 shrink-0 object-contain sm:size-9"
+      />
       <span>
         pawgangs<span className="text-accent">.</span>
       </span>

@@ -1,8 +1,10 @@
 """Auth module services: registration, login, email verification, token management."""
 
 import hashlib
+import hmac
 import logging
 import secrets
+import socket
 import uuid
 from datetime import UTC, datetime, timedelta
 
@@ -11,13 +13,14 @@ from fastapi import HTTPException
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.infrastructure.logout import (
     SessionRevocationError,
     revoke_access_token_sid,
     revoke_all_user_sessions,
     revoke_session_by_sid,
 )
-from app.infrastructure.rate_limiter import check_rate_limit, hmac_identifier
+from app.infrastructure.rate_limiter import check_cooldown, check_rate_limit, hmac_identifier
 from app.infrastructure.token_rotation import (
     rotate_refresh_token,
 )
@@ -36,6 +39,7 @@ from app.modules.auth.security import (
 from app.modules.email.provider import get_email_provider
 from app.modules.email.verification import (
     create_challenge as email_create_challenge,
+    generate_numeric_otp,
 )
 from app.modules.email.verification import (
     verify_otp_and_activate,
@@ -347,6 +351,15 @@ async def request_password_reset(
 ) -> dict:
     """Handle forgot-password request with rate limiting, enumeration resistance, and OAuth protection."""
     normalized_email = email.lower().strip()
+    correlation_id = uuid.uuid4().hex[:12]
+    received_at = datetime.now(UTC).isoformat()
+    instance = socket.gethostname()
+    logger.info(
+        "Password reset requested | correlation_id=%s received_at=%s instance=%s",
+        correlation_id,
+        received_at,
+        instance,
+    )
 
     # 1. Enforce rate limiting via Redis (fail-closed if Redis unavailable)
     # Per-IP limit: 5 requests per 15 minutes
@@ -381,6 +394,7 @@ async def request_password_reset(
 
     # 3. Timing-resistant check for non-existent, unverified, or OAuth-only accounts
     if not user:
+        logger.info("Password reset suppressed | correlation_id=%s reason=not_found", correlation_id)
         await async_verify_password("dummy-password", DUMMY_ARGON2_HASH)
         return {"message": GENERIC_FORGOT_PASSWORD_MESSAGE}
 
@@ -388,14 +402,19 @@ async def request_password_reset(
     # Accounts with hashed_password IS NULL MUST NOT receive reset emails or be converted
     if user.hashed_password is None:
         logger.info(
-            "Forgot password requested for OAuth-only account (no password set). Suppressing reset."
+            "Password reset suppressed | correlation_id=%s reason=oauth_only",
+            correlation_id,
         )
         await async_verify_password("dummy-password", DUMMY_ARGON2_HASH)
         return {"message": GENERIC_FORGOT_PASSWORD_MESSAGE}
 
     # Only active users can reset password
     if user.status != "active":
-        logger.info("Forgot password requested for non-active user status=%s", user.status)
+        logger.info(
+            "Password reset suppressed | correlation_id=%s reason=inactive_status status=%s",
+            correlation_id,
+            user.status,
+        )
         await async_verify_password("dummy-password", DUMMY_ARGON2_HASH)
         return {"message": GENERIC_FORGOT_PASSWORD_MESSAGE}
 
@@ -431,13 +450,30 @@ async def request_password_reset(
     # 6. Dispatch password reset email with fragment-based token URL
     reset_url = f"{base_url.rstrip('/')}{reset_path}#token={raw_token}"
     email_provider = get_email_provider()
+    provider_name = type(email_provider).__name__
+    logger.info(
+        "Password reset dispatching | correlation_id=%s provider=%s",
+        correlation_id,
+        provider_name,
+    )
     delivered = await email_provider.send_password_reset_email(
         to_email=user.email,
         reset_token=raw_token,
         reset_url=reset_url,
     )
+    logger.info(
+        "Password reset completed | correlation_id=%s provider=%s accepted=%s completed_at=%s",
+        correlation_id,
+        provider_name,
+        delivered,
+        datetime.now(UTC).isoformat(),
+    )
     if not delivered:
-        logger.error("Password reset email delivery failed for user_id=%s", user.id)
+        logger.error(
+            "Password reset email delivery failed | correlation_id=%s user_id=%s",
+            correlation_id,
+            user.id,
+        )
 
     return {"message": GENERIC_FORGOT_PASSWORD_MESSAGE}
 
@@ -509,6 +545,209 @@ async def reset_password_with_token(
         await revoke_all_user_sessions(
             db,
             user_id=user.id,
+            redis_conn=redis_conn,
+            fail_closed=True,
+        )
+        await db.commit()
+    except SessionRevocationError:
+        await db.rollback()
+        raise
+    except Exception:
+        await db.rollback()
+        raise
+
+    return {
+        "message": "Password has been reset successfully. Please log in with your new password."
+    }
+
+
+PW_RESET_OTP_EXPIRY_MINUTES = 15
+PW_RESET_OTP_MAX_ATTEMPTS = 5
+
+
+def _compute_pw_reset_otp_hash(
+    challenge_id: uuid.UUID,
+    user_id: uuid.UUID,
+    otp_code: str,
+) -> str:
+    """Compute HMAC-SHA256 digest binding challenge_id, user_id, and OTP code."""
+    key = settings.OTP_HMAC_KEY.encode("utf-8")
+    msg = f"pw_reset_otp:{challenge_id}:{user_id}:{otp_code}".encode("utf-8")
+    return hmac.new(key, msg, hashlib.sha256).hexdigest()
+
+
+async def request_password_reset_otp(
+    db: AsyncSession,
+    redis_conn: redis.Redis,
+    *,
+    email: str,
+    client_ip: str,
+) -> dict:
+    """Request an OTP-based password reset email with rate limits, cooldown, and enumeration defense."""
+    normalized_email = email.lower().strip()
+
+    ip_key = f"ratelimit:pw_reset_ip:{hmac_identifier(client_ip)}"
+    account_key = f"ratelimit:pw_reset_email:{hmac_identifier(normalized_email)}"
+    cooldown_key = f"rl:pw_reset_otp:cd:{hmac_identifier(normalized_email)}"
+
+    await check_rate_limit(redis_conn, key=ip_key, limit=5, window_seconds=900)
+    await check_rate_limit(redis_conn, key=account_key, limit=3, window_seconds=900)
+    await check_cooldown(redis_conn, key=cooldown_key, cooldown_seconds=60)
+
+    stmt = select(User).where(func.lower(User.email) == normalized_email)
+    user = (await db.execute(stmt)).scalar_one_or_none()
+
+    if not user or user.hashed_password is None or user.status != "active":
+        await async_verify_password("dummy-password", DUMMY_ARGON2_HASH)
+        return {"message": GENERIC_FORGOT_PASSWORD_MESSAGE}
+
+    now = datetime.now(UTC)
+    await db.execute(
+        update(PasswordResetChallenge)
+        .where(
+            PasswordResetChallenge.user_id == user.id,
+            PasswordResetChallenge.consumer_state == "active",
+        )
+        .values(consumer_state="revoked", revoked_at=now)
+    )
+
+    challenge_id = uuid.uuid4()
+    otp_code = generate_numeric_otp()
+    token_hash = _compute_pw_reset_otp_hash(challenge_id, user.id, otp_code)
+    expires_at = now + timedelta(minutes=PW_RESET_OTP_EXPIRY_MINUTES)
+
+    challenge = PasswordResetChallenge(
+        id=challenge_id,
+        user_id=user.id,
+        token_hash=token_hash,
+        consumer_state="active",
+        expires_at=expires_at,
+        created_at=now,
+    )
+    db.add(challenge)
+    await db.commit()
+
+    email_provider = get_email_provider()
+    delivered = await email_provider.send_password_reset_otp_email(
+        to_email=user.email,
+        otp_code=otp_code,
+        expires_minutes=PW_RESET_OTP_EXPIRY_MINUTES,
+    )
+    if not delivered:
+        logger.error("Password reset OTP email delivery failed for user_id=%s", user.id)
+
+    return {"message": GENERIC_FORGOT_PASSWORD_MESSAGE}
+
+
+async def _verify_active_pw_reset_otp(
+    db: AsyncSession,
+    redis_conn: redis.Redis,
+    *,
+    email: str,
+    otp: str,
+    consume: bool,
+) -> tuple[PasswordResetChallenge, User]:
+    """Verify an active password reset OTP challenge with expiry, constant-time HMAC, and attempt lockout."""
+    normalized_email = email.lower().strip()
+    user = (
+        await db.execute(select(User).where(func.lower(User.email) == normalized_email))
+    ).scalar_one_or_none()
+
+    if not user or user.status != "active" or user.hashed_password is None:
+        raise ValueError("Invalid or expired password reset code")
+
+    stmt = (
+        select(PasswordResetChallenge)
+        .where(
+            PasswordResetChallenge.user_id == user.id,
+            PasswordResetChallenge.consumer_state == "active",
+        )
+        .order_by(PasswordResetChallenge.created_at.desc())
+        .limit(1)
+        .with_for_update()
+    )
+    challenge = (await db.execute(stmt)).scalar_one_or_none()
+
+    if not challenge:
+        raise ValueError("Invalid or expired password reset code")
+
+    now = datetime.now(UTC)
+    if challenge.expires_at <= now:
+        challenge.consumer_state = "expired"
+        challenge.revoked_at = now
+        await db.commit()
+        raise ValueError("Password reset code has expired. Please request a new one.")
+
+    attempts_key = f"pw_reset_otp_attempts:{challenge.id}"
+    expected_hash = _compute_pw_reset_otp_hash(challenge.id, user.id, otp.strip())
+    if not hmac.compare_digest(challenge.token_hash, expected_hash):
+        attempts = await redis_conn.incr(attempts_key)
+        if attempts == 1:
+            await redis_conn.expire(attempts_key, PW_RESET_OTP_EXPIRY_MINUTES * 60)
+        if attempts >= PW_RESET_OTP_MAX_ATTEMPTS:
+            challenge.consumer_state = "revoked"
+            challenge.revoked_at = now
+            await db.commit()
+            raise ValueError("Too many invalid attempts. Please request a new password reset code.")
+        raise ValueError("Invalid or expired password reset code")
+
+    if consume:
+        challenge.consumer_state = "consumed"
+        challenge.consumed_at = now
+        await db.execute(
+            update(PasswordResetChallenge)
+            .where(
+                PasswordResetChallenge.user_id == user.id,
+                PasswordResetChallenge.consumer_state == "active",
+                PasswordResetChallenge.id != challenge.id,
+            )
+            .values(consumer_state="revoked", revoked_at=now)
+        )
+        await redis_conn.delete(attempts_key)
+
+    return challenge, user
+
+
+async def verify_password_reset_otp(
+    db: AsyncSession,
+    redis_conn: redis.Redis,
+    *,
+    email: str,
+    otp: str,
+) -> dict:
+    """Verify a password reset OTP without consuming it."""
+    await _verify_active_pw_reset_otp(db, redis_conn, email=email, otp=otp, consume=False)
+    return {"valid": True, "message": "Password reset code verified."}
+
+
+async def reset_password_with_otp(
+    db: AsyncSession,
+    redis_conn: redis.Redis,
+    *,
+    email: str,
+    otp: str,
+    new_password: str,
+) -> dict:
+    """Verify and consume a single-use password reset OTP, update password, and revoke sessions."""
+    _, user = await _verify_active_pw_reset_otp(
+        db, redis_conn, email=email, otp=otp, consume=True
+    )
+
+    locked_user = (
+        await db.execute(select(User).where(User.id == user.id).with_for_update())
+    ).scalar_one_or_none()
+    if not locked_user or locked_user.status != "active":
+        await db.rollback()
+        raise ValueError("Invalid or expired password reset code")
+
+    now = datetime.now(UTC)
+    locked_user.hashed_password = await async_hash_password(new_password)
+    locked_user.updated_at = now
+
+    try:
+        await revoke_all_user_sessions(
+            db,
+            user_id=locked_user.id,
             redis_conn=redis_conn,
             fail_closed=True,
         )

@@ -12,6 +12,7 @@ from pathlib import Path
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.core.config import settings
 from app.core.logging import setup_logging
 from app.infrastructure.db import AsyncSessionLocal, engine
 from app.infrastructure.redis import check_redis, redis_client
@@ -70,6 +71,20 @@ async def check_worker_health(
 
 
 async def main() -> None:
+    if settings.is_production:
+        readiness_issues = settings.production_readiness_issues()
+        if readiness_issues:
+            raise RuntimeError(
+                f"Production worker startup blocked by {len(readiness_issues)} readiness issue(s): "
+                + "; ".join(readiness_issues)
+            )
+    elif settings.is_staging:
+        readiness_issues = settings.staging_readiness_issues()
+        if readiness_issues:
+            raise RuntimeError(
+                f"Staging worker startup blocked by {len(readiness_issues)} readiness issue(s): "
+                + "; ".join(readiness_issues)
+            )
     logger.info("Starting standalone notification outbox worker")
     logger.info(
         "Shutdown timeout: %ss, Poll interval: %ss", SHUTDOWN_TIMEOUT, POLL_INTERVAL
