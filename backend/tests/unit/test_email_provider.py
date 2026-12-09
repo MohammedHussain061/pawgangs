@@ -1045,7 +1045,7 @@ def test_email_preheader_is_clean_and_non_sensitive() -> None:
 
 @pytest.mark.asyncio
 async def test_smtp_and_sendgrid_embed_official_paw_logo_cid_inline() -> None:
-    """All transactional emails attach pawgangs-official-logo-email-512.png as inline CID across SMTP and SendGrid."""
+    """All transactional emails attach pawgangs-official-logo-email-transparent-512.png as inline CID across SMTP and SendGrid."""
     import base64
     from email.message import EmailMessage
     from unittest.mock import MagicMock
@@ -1053,7 +1053,7 @@ async def test_smtp_and_sendgrid_embed_official_paw_logo_cid_inline() -> None:
     from app.modules.email.provider import SendGridEmailProvider, SmtpEmailProvider
     from app.modules.email.templates import PAW_BADGE_ASSET_PATH, PAW_BADGE_CID
 
-    assert PAW_BADGE_ASSET_PATH.name == "pawgangs-official-logo-email-512.png"
+    assert PAW_BADGE_ASSET_PATH.name == "pawgangs-official-logo-email-transparent-512.png"
     assert PAW_BADGE_ASSET_PATH.is_file()
     expected_bytes = PAW_BADGE_ASSET_PATH.read_bytes()
     captured_msgs: list[EmailMessage] = []
@@ -1103,7 +1103,7 @@ async def test_smtp_and_sendgrid_embed_official_paw_logo_cid_inline() -> None:
     assert att["disposition"] == "inline"
     assert att["content_id"] == PAW_BADGE_CID
     assert att["type"] == "image/png"
-    assert att["filename"] == "pawgangs-official-logo-email-512.png"
+    assert att["filename"] == "pawgangs-official-logo-email-transparent-512.png"
     assert base64.b64decode(att["content"]) == expected_bytes
 
 

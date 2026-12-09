@@ -18,7 +18,7 @@ from pathlib import Path
 
 EMAIL_ASSETS_DIR = Path(__file__).resolve().parent / "assets"
 PAW_BADGE_CID = "pawgangs-paw-badge"
-PAW_BADGE_ASSET_PATH = EMAIL_ASSETS_DIR / "pawgangs-official-logo-email-512.png"
+PAW_BADGE_ASSET_PATH = EMAIL_ASSETS_DIR / "pawgangs-official-logo-email-transparent-512.png"
 
 TOP_BAR_HEX = "#3B3E79"
 PAW_INK_HEX = "#252E7A"

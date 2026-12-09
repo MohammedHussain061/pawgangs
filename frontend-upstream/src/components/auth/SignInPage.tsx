@@ -1052,7 +1052,7 @@ export function SignInPage() {
           Fresh water, a soft bed, and a tag that always finds the way home.
         </p>
         <p className="relative mt-3 text-muted-foreground">
-          Because every wag deserves a happy ending.
+          Because every tag deserves a happy ending.
         </p>
       </div>
     </div>
